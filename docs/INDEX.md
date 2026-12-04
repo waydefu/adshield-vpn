@@ -6,6 +6,7 @@
 | [ROADMAP.md](ROADMAP.md) | W0–W6 phased (including W5.5–W5.8) execution plan, dependency gates, and evidence ledger (#3–#10, #25, #26) |
 | [STATS_MODEL.md](STATS_MODEL.md) | Mutually exclusive outcomes, raw vs dedup granularity, ratio formula, rule block execution rate, and invariants (#4, #6, #25) |
 | [BENCHMARKS.md](BENCHMARKS.md) | v1.0.2/W0–W5.6 baselines, reproducible measurement methodology, Android 8–16 matrix, and rule inventory (#4, #10) |
+| [design/OBSIDIAN_CORE_IV_RESEARCH.md](design/OBSIDIAN_CORE_IV_RESEARCH.md) | OBSIDIAN CORE IV references, licenses, 0mix section time codes, seven-layer spec, timeline, prototype measurements and open risks (#26) |
 | [W6_AUDIT_AND_ACCEPTANCE.md](W6_AUDIT_AND_ACCEPTANCE.md) | W6 audit, Ponytail debt, device acceptance and GA release evidence (#10) |
 | [../README.md](../README.md) | User overview, installation, signing and upgrades |
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | Contribution & PR guidelines |

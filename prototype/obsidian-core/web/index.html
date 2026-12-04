@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>OBSIDIAN CORE IV · prototype preview</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #c9cbe0; font: 13px/1.4 system-ui, sans-serif; overflow: hidden; }
+  #view { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
+  canvas { display: block; width: 100%; height: 100%; }
+  #ui { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px; display: flex; flex-wrap: wrap; gap: 6px; justify-content: center;
+        background: linear-gradient(transparent, rgba(0,0,0,.85)); }
+  #ui button, #ui select { background: #14141c; color: #d8daf0; border: 1px solid #2c2c3c; border-radius: 8px; padding: 7px 10px; font: inherit; }
+  #ui button:active { background: #24243a; }
+  #hud { position: fixed; top: 8px; left: 10px; font: 11px/1.5 ui-monospace, monospace; color: #8a8ca8; white-space: pre; pointer-events: none; }
+  body.capture #ui, body.capture #hud { display: none; }
+</style>
+</head>
+<body>
+<div id="view"><canvas id="c"></canvas></div>
+<pre id="hud"></pre>
+<div id="ui">
+  <button data-a="start">啟動</button>
+  <button data-a="confirm">系統確認 ACTIVE</button>
+  <button data-a="fail">拒絕／錯誤</button>
+  <button data-a="pause">暫停</button>
+  <button data-a="resume">恢復</button>
+  <button data-a="stop">停止</button>
+  <button data-a="explode">爆炸剖視</button>
+  <button data-a="demo">自動示範</button>
+  <button data-a="motion">動畫：開</button>
+  <select id="q"><option value="0">省電</option><option value="1" selected>標準</option><option value="2">極致</option></select>
+</div>
+<script src="core-model.js"></script>
+<script>
+'use strict';
+// Browser host for the shared GLSL + timeline. Mirrors the Android CoreRenderer pass order:
+// scene (raymarch, writes depth) -> bands (instanced, depth-tested, additive) -> bloom -> composite.
+const P = new URLSearchParams(location.search);
+const CAPTURE = P.has('capture');
+if (CAPTURE) document.body.classList.add('capture');
+const canvas = document.getElementById('c');
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: CAPTURE, powerPreference: 'high-performance' });
+const hudEl = document.getElementById('hud');
+const SEGMENTS = 160;
+let quality = +(P.get('q') || 1);
+document.getElementById('q').value = String(quality);
+const SCALE = [0.55, 0.75, 1.0];
+
+async function text(path) { const r = await fetch(path); if (!r.ok) throw new Error(path + ' ' + r.status); return r.text(); }
+
+function compile(type, src, defs) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, '#version 300 es\nprecision highp float;\nprecision highp int;\n#define QUALITY ' + quality + '\n' + (defs || '') + src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+function program(vs, fs) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {};
+  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const info = gl.getActiveUniform(p, i); const name = info.name.replace(/\[0\]$/, ''); u[name] = gl.getUniformLocation(p, info.name); }
+  return { p, u };
+}
+
+let src, model, progs, fbos = null, hdr = false;
+const quadBuf = gl.createBuffer(), segBuf = gl.createBuffer();
+const quadVao = gl.createVertexArray(), bandVao = gl.createVertexArray();
+
+function buildPrograms() {
+  progs = {
+    scene: program(src.quad, src.scene),
+    band: program(src.bandV, src.bandF),
+    bright: program(src.quad, src.bright),
+    blur: program(src.quad, src.blur),
+    comp: program(src.quad, src.comp),
+  };
+}
+
+function makeTarget(w, h, depth) {
+  const tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  if (hdr) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+  else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const fb = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  if (depth) {
+    const rb = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, w, h);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+  }
+  const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+  return { fb, tex, w, h, ok };
+}
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const W = Math.round(canvas.clientWidth * dpr), H = Math.round(canvas.clientHeight * dpr);
+  if (fbos && canvas.width === W && canvas.height === H && fbos.q === quality) return;
+  canvas.width = W; canvas.height = H;
+  const sw = Math.max(1, Math.round(W * SCALE[quality])), sh = Math.max(1, Math.round(H * SCALE[quality]));
+  const hw = Math.max(1, sw >> 1), hh = Math.max(1, sh >> 1), qw = Math.max(1, sw >> 2), qh = Math.max(1, sh >> 2);
+  fbos = { q: quality, scene: makeTarget(sw, sh, true), h0: makeTarget(hw, hh), h1: makeTarget(hw, hh), q0: makeTarget(qw, qh), q1: makeTarget(qw, qh) };
+  if (!fbos.scene.ok && hdr) { hdr = false; fbos = null; resize(); }
+}
+
+const camera = CoreModel.camera;
+
+function drawQuad() { gl.bindVertexArray(quadVao); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+function bindTex(prog, name, unit, tex) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(prog.u[name], unit); }
+function target(t) { gl.bindFramebuffer(gl.FRAMEBUFFER, t ? t.fb : null); gl.viewport(0, 0, t ? t.w : canvas.width, t ? t.h : canvas.height); }
+
+function render(u) {
+  resize();
+  const S = fbos.scene, aspect = S.w / S.h, cam = camera(u, aspect);
+  // 1. solid layers
+  target(S);
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.ALWAYS); gl.depthMask(true); gl.disable(gl.BLEND);
+  let p = progs.scene; gl.useProgram(p.p);
+  gl.uniform2f(p.u.uRes, S.w, S.h); gl.uniform1f(p.u.uTime, u.time);
+  gl.uniform3fv(p.u.uCamPos, cam.pos); gl.uniformMatrix3fv(p.u.uCamRot, false, cam.rot); gl.uniformMatrix3fv(p.u.uEnvRot, false, cam.env);
+  gl.uniform2fv(p.u.uTan, cam.tan); gl.uniform2fv(p.u.uNearFar, cam.nf);
+  gl.uniform1fv(p.u.uLayerZ, u.layerZ); gl.uniform1f(p.u.uExplode, u.explode); gl.uniform3fv(p.u.uAccent, u.accent);
+  gl.uniform1f(p.u.uWake, u.wake); gl.uniform1f(p.u.uCircuit, u.circuit); gl.uniform1f(p.u.uPulse, u.pulse);
+  gl.uniform1f(p.u.uScanZ, u.scanZ); gl.uniform1f(p.u.uScan, u.scan); gl.uniform1f(p.u.uRotor, u.rotor); gl.uniform1f(p.u.uRotor2, u.rotor2);
+  gl.uniform4fv(p.u.uCrystal, u.crystal); gl.uniform1fv(p.u.uBlade, u.blade); gl.uniform1f(p.u.uBolt, u.bolt);
+  gl.uniform1f(p.u.uLock, u.lock); gl.uniform1f(p.u.uRelease, u.release); gl.uniform1f(p.u.uSweep, u.sweep);
+  gl.uniform1f(p.u.uHud, u.hud); gl.uniform1f(p.u.uErr, u.err);
+  drawQuad();
+  // 2. woven bands, depth-tested against the solids, additive
+  if (u.bandGain > 0.001) {
+    gl.depthFunc(gl.LEQUAL); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+    p = progs.band; gl.useProgram(p.p);
+    gl.uniformMatrix4fv(p.u.uViewProj, false, cam.vp); gl.uniform1f(p.u.uTime, u.time); gl.uniform1f(p.u.uFlow, u.flow);
+    gl.uniform1f(p.u.uZ5, u.layerZ[4]); gl.uniform1f(p.u.uSpread, u.bandSpread); gl.uniform1f(p.u.uSegments, SEGMENTS);
+    gl.uniform4fv(p.u.uAxis, model.bandAxis.flat()); gl.uniform4fv(p.u.uWeave, model.bandWeave.flat());
+    gl.uniform3fv(p.u.uAccent, u.accent); gl.uniform1f(p.u.uBandGain, u.bandGain);
+    gl.bindVertexArray(bandVao);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, (SEGMENTS + 1) * 2, model.bandAxis.length);
+  }
+  gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(true);
+  // 3. bloom: bright half-res, blur; then quarter-res wide blur
+  p = progs.bright; gl.useProgram(p.p); target(fbos.h0);
+  bindTex(p, 'uTex', 0, S.tex); gl.uniform2f(p.u.uTexel, 1 / S.w, 1 / S.h); drawQuad();
+  p = progs.blur; gl.useProgram(p.p);
+  target(fbos.h1); bindTex(p, 'uTex', 0, fbos.h0.tex); gl.uniform2f(p.u.uDir, 1 / fbos.h0.w, 0); drawQuad();
+  target(fbos.h0); bindTex(p, 'uTex', 0, fbos.h1.tex); gl.uniform2f(p.u.uDir, 0, 1 / fbos.h0.h); drawQuad();
+  target(fbos.q0); bindTex(p, 'uTex', 0, fbos.h0.tex); gl.uniform2f(p.u.uDir, 1 / fbos.h0.w, 0); drawQuad();
+  target(fbos.q1); bindTex(p, 'uTex', 0, fbos.q0.tex); gl.uniform2f(p.u.uDir, 2 / fbos.q0.w, 0); drawQuad();
+  target(fbos.q0); bindTex(p, 'uTex', 0, fbos.q1.tex); gl.uniform2f(p.u.uDir, 0, 2 / fbos.q0.h); drawQuad();
+  // 4. composite: DoF, bloom, tone map
+  p = progs.comp; gl.useProgram(p.p); target(null);
+  bindTex(p, 'uScene', 0, S.tex); bindTex(p, 'uBloomA', 1, fbos.h0.tex); bindTex(p, 'uBloomB', 2, fbos.q0.tex);
+  gl.uniform2f(p.u.uTexel, 1 / S.w, 1 / S.h); gl.uniform1f(p.u.uFocus, cam.focus);
+  gl.uniform1f(p.u.uAperture, hdr ? u.aperture * (S.h / 1000) : 0); gl.uniform1f(p.u.uBloom, 1.0);
+  gl.uniform1f(p.u.uExposure, 1.3); gl.uniform1f(p.u.uTime, u.time);
+  drawQuad();
+}
+
+// ------------------------------------------------------------------ live loop
+let reqId = 0, last = 0, running = false, frames = [], demoTimer = null;
+function kick() { if (!running) { running = true; last = performance.now(); requestAnimationFrame(loop); } }
+function loop(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  const t0 = performance.now();
+  const more = model.update(dt);
+  const u = model.frame();
+  render(u);
+  frames.push(performance.now() - t0); if (frames.length > 240) frames.shift();
+  const s = frames.slice().sort((a, b) => a - b), pct = (q) => s[Math.min(s.length - 1, Math.floor(q * s.length))].toFixed(2);
+  hudEl.textContent = `${u.state}${model.noMotion ? ' 無動畫' : ''}  t=${model.position().toFixed(2)}s  ${hdr ? 'RGBA16F' : 'RGBA8'}  scale ${SCALE[quality]}\nCPU submit ms P50 ${pct(.5)} P95 ${pct(.95)} P99 ${pct(.99)} (GPU time not measured)`;
+  if (more) requestAnimationFrame(loop); else { running = false; hudEl.textContent += '\nsettled: rendering stopped'; }
+}
+const actions = {
+  start() { reqId = model.start(); },
+  confirm() { model.confirmActive(reqId); },
+  fail() { model.fail(reqId); },
+  pause() { model.pause(); }, resume() { model.resume(); }, stop() { model.stop(); },
+  explode() { model.setExplode(!model.explode); },
+  motion() {
+    model.setNoMotion(!model.noMotion);
+    document.querySelector('[data-a=motion]').textContent = model.noMotion ? '動畫：關' : '動畫：開';
+  },
+  demo() {
+    clearTimeout(demoTimer);
+    const seq = [[0, 'start'], [2300, 'confirm'], [5600, 'pause'], [6900, 'resume'], [8200, 'explode'], [11000, 'explode'], [13200, 'stop'], [15500, 'start'], [16500, 'fail']];
+    const t0 = performance.now();
+    const step = () => {
+      const el = performance.now() - t0;
+      while (seq.length && seq[0][0] <= el) { actions[seq.shift()[1]](); kick(); }
+      if (seq.length) demoTimer = setTimeout(step, 30);
+    };
+    step();
+  },
+};
+document.getElementById('ui').addEventListener('click', (e) => { const a = e.target.dataset.a; if (a) { actions[a](); kick(); } });
+document.getElementById('q').addEventListener('change', (e) => { quality = +e.target.value; fbos = null; buildPrograms(); kick(); });
+window.addEventListener('resize', () => kick());
+
+// ------------------------------------------------------------------ deterministic capture API (Playwright)
+// script: [[timeSeconds, action], ...]; renders the frame at `at` after replaying from t=0 with fixed dt.
+window.renderAt = (script, at, fps = 60, opts = {}) => {
+  model = new CoreModel(src.timeline);
+  if (opts.explode) { model.setExplode(true); model.explodeMix = 1; }
+  if (opts.idleLoop) model.setIdleLoop(true);
+  const dt = 1 / fps, ev = script.slice();
+  let t = 0, id = 0;
+  while (t < at - 1e-6) {
+    while (ev.length && ev[0][0] <= t + 1e-6) {
+      const a = ev.shift()[1];
+      if (a === 'start') id = model.start(); else if (a === 'confirm') model.confirmActive(id); else if (a === 'fail') model.fail(id);
+      else if (a === 'explode') model.setExplode(!model.explode); else model[a]();
+    }
+    model.update(Math.min(dt, at - t)); t += dt;
+  }
+  const u = model.frame();
+  render(u); gl.finish();
+  return { state: u.state, position: model.position(), hdr };
+};
+window.setQuality = (q) => { quality = q; fbos = null; buildPrograms(); };
+
+(async () => {
+  try {
+    if (!gl) throw new Error('WebGL2 unavailable');
+    const base = '../assets/';
+    src = {
+      quad: await text(base + 'shaders/quad.vert'), scene: await text(base + 'shaders/scene.frag'),
+      bandV: await text(base + 'shaders/band.vert'), bandF: await text(base + 'shaders/band.frag'),
+      bright: await text(base + 'shaders/bright.frag'), blur: await text(base + 'shaders/blur.frag'),
+      comp: await text(base + 'shaders/composite.frag'), timeline: await text(base + 'timeline.json'),
+    };
+    hdr = !!gl.getExtension('EXT_color_buffer_float') || !!gl.getExtension('EXT_color_buffer_half_float');
+    buildPrograms();
+    gl.bindVertexArray(quadVao); gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    const seg = new Float32Array((SEGMENTS + 1) * 4);
+    for (let i = 0; i <= SEGMENTS; i++) seg.set([i, -1, i, 1], i * 4);
+    gl.bindVertexArray(bandVao); gl.bindBuffer(gl.ARRAY_BUFFER, segBuf); gl.bufferData(gl.ARRAY_BUFFER, seg, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindVertexArray(null);
+    model = new CoreModel(src.timeline);
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) actions.motion();
+    window.ready = true;
+    if (!CAPTURE) { render(model.frame()); if (P.has('demo')) { actions.demo(); kick(); } }
+  } catch (e) {
+    window.loadError = String(e && e.message || e);
+    hudEl.textContent = 'ERROR: ' + window.loadError;
+    console.error(e);
+  }
+})();
+</script>
+</body>
+</html>
