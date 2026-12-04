@@ -136,6 +136,7 @@ public final class VpnStateStore {
     private volatile String lastError = "";
 
     private final Object stateLock = new Object();
+    private final Object ioLock = new Object();
     private final StatsHistoryStore historyStore = new StatsHistoryStore();
     private final java.util.concurrent.ExecutorService flushExecutor =
             java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
@@ -144,8 +145,10 @@ public final class VpnStateStore {
                 return t;
             });
     private final AtomicBoolean flushScheduled = new AtomicBoolean(false);
+    private static final int MAX_CONSECUTIVE_FLUSH_FAILURES = 3;
     private boolean storageInitialized = false;
     private int pendingWritesSinceFlush = 0;
+    private int consecutiveFlushFailures = 0;
 
     private long blockedCount = 0L;
     private long allowedCount = 0L;
@@ -394,21 +397,63 @@ public final class VpnStateStore {
         if (flushScheduled.compareAndSet(false, true)) {
             flushExecutor.execute(() -> {
                 flushScheduled.set(false);
-                flushHistoryNow();
+                boolean ok = flushHistoryNow();
+                // Bounded single retry when transient I/O failed and state is still dirty (never unbounded spin)
+                if (!ok) {
+                    boolean shouldRetry;
+                    synchronized (stateLock) {
+                        shouldRetry = historyStore.isDirty()
+                                && consecutiveFlushFailures > 0
+                                && consecutiveFlushFailures < MAX_CONSECUTIVE_FLUSH_FAILURES;
+                    }
+                    if (shouldRetry) {
+                        flushHistoryNow();
+                    }
+                }
             });
         }
     }
 
-    public void flushHistoryNow() {
+    /**
+     * Flushes dirty history snapshots completely OFF stateLock so DNS packet handling never blocks on disk I/O.
+     * Serializes disk mutations on ioLock and verifies clearEpoch to prevent cleared history resurrection.
+     */
+    public boolean flushHistoryNow() {
+        StatsHistoryStore.PersistedSnapshot snap;
         synchronized (stateLock) {
-            if (historyStore.isDirty()) {
-                historyStore.saveToDisk();
-                pendingWritesSinceFlush = 0;
+            snap = historyStore.captureSnapshotForDisk();
+            pendingWritesSinceFlush = 0;
+            if (snap == null) {
+                return true;
             }
+        }
+        boolean written;
+        synchronized (ioLock) {
+            written = StatsHistoryStore.writeSnapshotToDisk(snap, historyStore::getClearEpoch);
+        }
+        synchronized (stateLock) {
+            if (written) {
+                historyStore.markFlushedIfUnchanged(snap.mutationSeq);
+                consecutiveFlushFailures = 0;
+                return true;
+            }
+            if (historyStore.getClearEpoch() != snap.clearEpoch) {
+                consecutiveFlushFailures = 0;
+                return false;
+            }
+            consecutiveFlushFailures++;
+            return false;
+        }
+    }
+
+    public boolean isHistoryDirty() {
+        synchronized (stateLock) {
+            return historyStore.isDirty();
         }
     }
 
     public void clearLogs() {
+        File fileToDelete;
         synchronized (stateLock) {
             recentQueries.clear();
             recentBurstMap.clear();
@@ -422,7 +467,11 @@ public final class VpnStateStore {
             rawPausedCount = 0L;
             cacheHitCount = 0L;
             pendingWritesSinceFlush = 0;
-            historyStore.clear();
+            consecutiveFlushFailures = 0;
+            fileToDelete = historyStore.clearInMemoryAndAdvanceEpoch();
+        }
+        synchronized (ioLock) {
+            StatsHistoryStore.deleteFilesOnDisk(fileToDelete);
         }
         notifyNow();
     }

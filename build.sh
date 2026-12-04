@@ -126,8 +126,9 @@ java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" DnsSecurityCacheW55Test
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" DnsRaceCompatW55Test
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" RuleMatchBenchmark "$ROOT_DIR/res/raw/blocklist.txt"
 
-echo "[5/7] Converting bytecode to DEX with d8..."
+echo "[5/7] Converting bytecode to DEX with d8 (--release)..."
 java -cp "$D8_JAR" com.android.tools.r8.D8 \
+    --release \
     --min-api 26 \
     --lib "$ANDROID_JAR" \
     --output "$BUILD_DIR/dex" \
@@ -135,7 +136,7 @@ java -cp "$D8_JAR" com.android.tools.r8.D8 \
 
 echo "[6/7] Packaging and zipaligning APK..."
 cp "$BUILD_DIR/dex/classes.dex" "$BUILD_DIR/classes.dex"
-(cd "$BUILD_DIR" && zip -q -u unaligned.apk classes.dex)
+(cd "$BUILD_DIR" && zip -q -9 -u unaligned.apk classes.dex)
 "$ZIPALIGN" -f -p 4 "$BUILD_DIR/unaligned.apk" "$BUILD_DIR/aligned.apk"
 
 echo "[7/7] Signing and verifying APK..."
@@ -152,6 +153,9 @@ if [[ ! -f "$KEYSTORE" ]]; then
 fi
 
 "$APKSIGNER" sign \
+    --v1-signing-enabled false \
+    --v2-signing-enabled true \
+    --v3-signing-enabled true \
     --ks "$KEYSTORE" \
     --ks-key-alias "$KEY_ALIAS" \
     --ks-pass "pass:$KEYSTORE_PASS" \

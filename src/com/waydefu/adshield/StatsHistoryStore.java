@@ -7,6 +7,9 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
@@ -18,6 +21,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TimeZone;
 import java.util.TreeMap;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.LongSupplier;
 
 /**
  * Lightweight, strictly bounded, atomic flat-file statistics & historical summary store.
@@ -41,7 +46,22 @@ public final class StatsHistoryStore {
         TODAY,
         LAST_7_DAYS,
         LAST_30_DAYS,
+        /** All locally retained history (strictly bounded to MAX_RETENTION_DAYS = 30 days, not lifetime). */
         ALL_TIME
+    }
+
+    public static final class PersistedSnapshot {
+        public final File targetFile;
+        public final long mutationSeq;
+        public final long clearEpoch;
+        final List<DayBucket> dayCopies;
+
+        PersistedSnapshot(File targetFile, long mutationSeq, long clearEpoch, List<DayBucket> dayCopies) {
+            this.targetFile = targetFile;
+            this.mutationSeq = mutationSeq;
+            this.clearEpoch = clearEpoch;
+            this.dayCopies = dayCopies;
+        }
     }
 
     public static final class RankItem {
@@ -81,6 +101,9 @@ public final class StatsHistoryStore {
         public final List<RankItem> topDomains;
         public final List<RankItem> topProviders;
         public final List<RankItem> topRules;
+        public final boolean topDomainsApprox;
+        public final boolean topProvidersApprox;
+        public final boolean topRulesApprox;
         public final long[] hourlyBlocked;
         public final long[] hourlyAllowed;
         public final List<DayTrendPoint> dailyTrend;
@@ -98,6 +121,9 @@ public final class StatsHistoryStore {
                 List<RankItem> topDomains,
                 List<RankItem> topProviders,
                 List<RankItem> topRules,
+                boolean topDomainsApprox,
+                boolean topProvidersApprox,
+                boolean topRulesApprox,
                 long[] hourlyBlocked,
                 long[] hourlyAllowed,
                 List<DayTrendPoint> dailyTrend) {
@@ -113,6 +139,9 @@ public final class StatsHistoryStore {
             this.topDomains = topDomains;
             this.topProviders = topProviders;
             this.topRules = topRules;
+            this.topDomainsApprox = topDomainsApprox;
+            this.topProvidersApprox = topProvidersApprox;
+            this.topRulesApprox = topRulesApprox;
             this.hourlyBlocked = hourlyBlocked;
             this.hourlyAllowed = hourlyAllowed;
             this.dailyTrend = dailyTrend;
@@ -140,10 +169,32 @@ public final class StatsHistoryStore {
         DayBucket(String dayKey) {
             this.dayKey = dayKey;
         }
+
+        DayBucket deepCopy() {
+            DayBucket c = new DayBucket(dayKey);
+            c.blocked = blocked;
+            c.allowed = allowed;
+            c.failed = failed;
+            c.paused = paused;
+            c.rawBlocked = rawBlocked;
+            c.rawAllowed = rawAllowed;
+            c.rawFailed = rawFailed;
+            c.rawPaused = rawPaused;
+            c.cacheHits = cacheHits;
+            System.arraycopy(hourlyBlocked, 0, c.hourlyBlocked, 0, 24);
+            System.arraycopy(hourlyAllowed, 0, c.hourlyAllowed, 0, 24);
+            c.byCategory.putAll(byCategory);
+            c.byProvider.putAll(byProvider);
+            c.byDomain.putAll(byDomain);
+            c.byRule.putAll(byRule);
+            return c;
+        }
     }
 
     // Sorted by yyyy-MM-dd ascending; strictly capped to MAX_RETENTION_DAYS.
     private final TreeMap<String, DayBucket> days = new TreeMap<>();
+    private final AtomicLong clearEpoch = new AtomicLong(0L);
+    private long mutationSeq = 0L;
     private File storageFile;
     private boolean dirty = false;
 
@@ -153,17 +204,49 @@ public final class StatsHistoryStore {
         loadFromDisk();
     }
 
+    public File getStorageFile() {
+        return storageFile;
+    }
+
+    public long getClearEpoch() {
+        return clearEpoch.get();
+    }
+
     public boolean isDirty() {
         return dirty;
     }
 
-    public void clear() {
+    /**
+     * Clears in-memory state and advances clearEpoch so any in-flight background flush is aborted.
+     * Caller deletes the backing file under its I/O lock via {@link #deleteFilesOnDisk(File)}.
+     */
+    public File clearInMemoryAndAdvanceEpoch() {
         days.clear();
         dirty = false;
-        if (storageFile != null && storageFile.exists()) {
-            //noinspection ResultOfMethodCallIgnored
-            storageFile.delete();
+        mutationSeq++;
+        clearEpoch.incrementAndGet();
+        return storageFile;
+    }
+
+    public static void deleteFilesOnDisk(File targetFile) {
+        if (targetFile == null) return;
+        File parent = targetFile.getParentFile();
+        if (parent != null) {
+            File tmp = new File(parent, FILE_NAME + ".tmp");
+            if (tmp.exists()) {
+                //noinspection ResultOfMethodCallIgnored
+                tmp.delete();
+            }
         }
+        if (targetFile.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            targetFile.delete();
+        }
+    }
+
+    public void clear() {
+        File f = clearInMemoryAndAdvanceEpoch();
+        deleteFilesOnDisk(f);
     }
 
     public void recordRaw(long nowMs, VpnStateStore.Outcome outcome, boolean cacheHit, TimeZone tz) {
@@ -179,6 +262,7 @@ public final class StatsHistoryStore {
             b.cacheHits++;
         }
         pruneOlderDays(key);
+        mutationSeq++;
         dirty = true;
     }
 
@@ -222,6 +306,7 @@ public final class StatsHistoryStore {
                 break;
         }
         pruneOlderDays(key);
+        mutationSeq++;
         dirty = true;
     }
 
@@ -297,6 +382,10 @@ public final class StatsHistoryStore {
             }
         }
 
+        boolean domApprox = domAgg.containsKey(BUCKET_OTHER);
+        boolean provApprox = provAgg.containsKey(BUCKET_OTHER);
+        boolean ruleApprox = ruleAgg.containsKey(BUCKET_OTHER);
+
         return new WindowSummary(
                 range,
                 blocked,
@@ -307,9 +396,12 @@ public final class StatsHistoryStore {
                 cacheHits,
                 sortDescMap(catAgg),
                 sortDescMap(provAgg),
-                topN(domAgg, 10, false),
-                topN(provAgg, 10, false),
-                topN(ruleAgg, 10, false),
+                topN(domAgg, 10, false, true),
+                topN(provAgg, 10, false, true),
+                topN(ruleAgg, 10, false, true),
+                domApprox,
+                provApprox,
+                ruleApprox,
                 hourlyBlocked,
                 hourlyAllowed,
                 trend);
@@ -320,13 +412,157 @@ public final class StatsHistoryStore {
     }
 
     /**
-     * Persists all retained day summaries atomically via temp file + fsync + rename.
+     * Captures a minimal deep-copied snapshot for off-lock disk persistence (fast, zero I/O).
      */
-    public boolean saveToDisk() {
-        if (storageFile == null || !dirty) return true;
+    public PersistedSnapshot captureSnapshotForDisk() {
+        if (storageFile == null || !dirty) return null;
+        List<DayBucket> copies = new ArrayList<>(days.size());
+        for (DayBucket b : days.values()) {
+            copies.add(b.deepCopy());
+        }
+        return new PersistedSnapshot(storageFile, mutationSeq, clearEpoch.get(), copies);
+    }
+
+    public void markFlushedIfUnchanged(long flushedMutationSeq) {
+        if (mutationSeq == flushedMutationSeq) {
+            dirty = false;
+        }
+    }
+
+    /**
+     * Persists a captured snapshot off the hot-path state lock:
+     * - Applies bounded Other-folding degradation if serialized output exceeds MAX_STORAGE_BYTES (256 KiB),
+     *   preserving exact category/provider/domain totals so persistence never permanently stalls.
+     * - Aborts cleanly if clearEpoch changed mid-flight (cleared data can never resurrect).
+     * - Writes to temp file + fsync + atomic replace without ever deleting the old file before replacement.
+     */
+    public static boolean writeSnapshotToDisk(PersistedSnapshot snap, LongSupplier currentClearEpoch) {
+        if (snap == null || snap.targetFile == null) return true;
+        if (currentClearEpoch != null && currentClearEpoch.getAsLong() != snap.clearEpoch) {
+            return false;
+        }
+
+        byte[] data = serializeWithinBudget(snap.dayCopies, MAX_STORAGE_BYTES);
+        if (data == null) {
+            return false;
+        }
+
+        if (currentClearEpoch != null && currentClearEpoch.getAsLong() != snap.clearEpoch) {
+            return false;
+        }
+
+        File target = snap.targetFile;
+        File parent = target.getParentFile();
+        if (parent != null && !parent.exists()) {
+            //noinspection ResultOfMethodCallIgnored
+            parent.mkdirs();
+        }
+        File tmp = new File(parent, FILE_NAME + ".tmp");
+        try (FileOutputStream fos = new FileOutputStream(tmp)) {
+            fos.write(data);
+            fos.getFD().sync();
+        } catch (IOException e) {
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+            return false;
+        }
+
+        if (currentClearEpoch != null && currentClearEpoch.getAsLong() != snap.clearEpoch) {
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+            return false;
+        }
+
+        try {
+            try {
+                Files.move(tmp.toPath(), target.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
+            return true;
+        } catch (IOException e) {
+            // Never delete existing targetFile on move failure; clean up tmp only.
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
+            return false;
+        }
+    }
+
+    private static byte[] serializeWithinBudget(List<DayBucket> buckets, int maxBytes) {
+        byte[] data = serializeBuckets(buckets);
+        if (data.length <= maxBytes) return data;
+
+        // Progressive bounded degradation preserving exact sum(byCategory) == sum(byProvider) == sum(byDomain) == blocked
+        int[][] tiers = new int[][]{
+                {32, 16, 16},
+                {16, 8, 8},
+                {8, 0, 0},
+                {0, 0, 0}
+        };
+        for (int[] tier : tiers) {
+            for (DayBucket b : buckets) {
+                foldMapToCap(b.byProvider, tier[0]);
+                foldMapToCap(b.byDomain, tier[1]);
+                foldMapToCap(b.byRule, tier[2]);
+            }
+            data = serializeBuckets(buckets);
+            if (data.length <= maxBytes) return data;
+        }
+
+        // Last resort: drop oldest days until within strict 256 KiB cap
+        while (buckets.size() > 1) {
+            buckets.remove(0);
+            data = serializeBuckets(buckets);
+            if (data.length <= maxBytes) return data;
+        }
+        return (data.length <= maxBytes) ? data : null;
+    }
+
+    private static void foldMapToCap(Map<String, Long> map, int keepNamedCount) {
+        if (map.isEmpty()) return;
+        long total = 0L;
+        List<Map.Entry<String, Long>> named = new ArrayList<>(map.size());
+        long other = 0L;
+        for (Map.Entry<String, Long> e : map.entrySet()) {
+            long v = e.getValue() != null ? e.getValue() : 0L;
+            if (v <= 0L) continue;
+            total += v;
+            if (BUCKET_OTHER.equals(e.getKey())) {
+                other += v;
+            } else {
+                named.add(e);
+            }
+        }
+        if (named.size() <= keepNamedCount) return;
+        Collections.sort(named, (a, b) -> {
+            int cmp = Long.compare(b.getValue(), a.getValue());
+            return (cmp != 0) ? cmp : a.getKey().compareTo(b.getKey());
+        });
+        map.clear();
+        long kept = 0L;
+        for (int i = 0; i < named.size(); i++) {
+            Map.Entry<String, Long> e = named.get(i);
+            if (i < keepNamedCount) {
+                map.put(e.getKey(), e.getValue());
+                kept += e.getValue();
+            } else {
+                other += e.getValue();
+            }
+        }
+        if (other > 0L) {
+            map.put(BUCKET_OTHER, other);
+        }
+        // Sanity: kept + other == total
+        if (kept + other != total && total > kept) {
+            map.put(BUCKET_OTHER, total - kept);
+        }
+    }
+
+    private static byte[] serializeBuckets(List<DayBucket> buckets) {
         StringBuilder sb = new StringBuilder(4096);
         sb.append("ADSHIELD_STATS_V1\n");
-        for (DayBucket b : days.values()) {
+        for (DayBucket b : buckets) {
             sb.append("D|").append(b.dayKey)
                     .append('|').append(b.blocked)
                     .append('|').append(b.allowed)
@@ -352,36 +588,20 @@ public final class StatsHistoryStore {
             appendMapLines(sb, "M", b.dayKey, b.byDomain);
             appendMapLines(sb, "R", b.dayKey, b.byRule);
         }
+        return sb.toString().getBytes(StandardCharsets.UTF_8);
+    }
 
-        byte[] data = sb.toString().getBytes(StandardCharsets.UTF_8);
-        if (data.length > MAX_STORAGE_BYTES) {
-            return false;
+    /**
+     * Direct synchronous save helper (used by standalone unit tests).
+     */
+    public boolean saveToDisk() {
+        PersistedSnapshot snap = captureSnapshotForDisk();
+        if (snap == null) return true;
+        boolean ok = writeSnapshotToDisk(snap, clearEpoch::get);
+        if (ok) {
+            markFlushedIfUnchanged(snap.mutationSeq);
         }
-        File parent = storageFile.getParentFile();
-        if (parent != null && !parent.exists()) {
-            //noinspection ResultOfMethodCallIgnored
-            parent.mkdirs();
-        }
-        File tmp = new File(parent, FILE_NAME + ".tmp");
-        try (FileOutputStream fos = new FileOutputStream(tmp)) {
-            fos.write(data);
-            fos.getFD().sync();
-        } catch (IOException e) {
-            //noinspection ResultOfMethodCallIgnored
-            tmp.delete();
-            return false;
-        }
-        if (!tmp.renameTo(storageFile)) {
-            //noinspection ResultOfMethodCallIgnored
-            storageFile.delete();
-            if (!tmp.renameTo(storageFile)) {
-                //noinspection ResultOfMethodCallIgnored
-                tmp.delete();
-                return false;
-            }
-        }
-        dirty = false;
-        return true;
+        return ok;
     }
 
     public void loadFromDisk() {
@@ -499,6 +719,11 @@ public final class StatsHistoryStore {
     }
 
     public static List<RankItem> topN(Map<String, Long> src, int n, boolean foldRemainderIntoOther) {
+        return topN(src, n, foldRemainderIntoOther, false);
+    }
+
+    public static List<RankItem> topN(
+            Map<String, Long> src, int n, boolean foldRemainderIntoOther, boolean excludeOtherBucket) {
         List<Map.Entry<String, Long>> list = new ArrayList<>(src.entrySet());
         Collections.sort(list, new Comparator<Map.Entry<String, Long>>() {
             @Override
@@ -511,7 +736,11 @@ public final class StatsHistoryStore {
         long otherSum = 0L;
         for (int i = 0; i < list.size(); i++) {
             Map.Entry<String, Long> e = list.get(i);
-            if (i < n && (!foldRemainderIntoOther || !BUCKET_OTHER.equals(e.getKey()))) {
+            boolean isOther = BUCKET_OTHER.equals(e.getKey());
+            if (excludeOtherBucket && isOther) {
+                continue;
+            }
+            if (out.size() < n && (!foldRemainderIntoOther || !isOther)) {
                 out.add(new RankItem(e.getKey(), e.getValue()));
             } else if (foldRemainderIntoOther) {
                 otherSum += e.getValue();
