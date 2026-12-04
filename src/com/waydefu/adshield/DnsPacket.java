@@ -105,9 +105,12 @@ public final class DnsPacket {
         if ((packet[9] & 0xFF) != PROTO_UDP) {
             return null;
         }
+        // Reject fragmented IPv4 packets (MF=1 or non-zero fragment offset)
+        if ((u16(packet, 6) & 0x3FFF) != 0) {
+            return null;
+        }
         int totalLen = u16(packet, 2);
-        int effectiveLen = Math.min(length, totalLen);
-        if (effectiveLen < ihl + 8) {
+        if (totalLen < ihl + 8 || totalLen > length) {
             return null;
         }
         int srcPort = u16(packet, ihl);
@@ -117,7 +120,10 @@ public final class DnsPacket {
         }
         int udpLen = u16(packet, ihl + 4);
         int payloadOffset = ihl + 8;
-        int payloadLen = Math.min(udpLen - 8, effectiveLen - payloadOffset);
+        if (udpLen < 8 || ihl + udpLen > totalLen) {
+            return null;
+        }
+        int payloadLen = udpLen - 8;
         if (payloadLen < 12) {
             return null;
         }
@@ -138,23 +144,63 @@ public final class DnsPacket {
                 rd);
     }
 
+    /**
+     * Walks bounded IPv6 extension headers (RFC 8200: Hop-by-Hop 0, Routing 43, Fragment 44 if unfragmented,
+     * Destination Options 60; max 8 headers) and returns the transport header offset if nextHeader matches targetProto.
+     */
+    private static int findIpv6TransportOffset(byte[] packet, int effectiveLen, int targetProto) {
+        if (effectiveLen < 40) return -1;
+        int nextHdr = packet[6] & 0xFF;
+        int off = 40;
+        for (int depth = 0; depth < 8; depth++) {
+            if (nextHdr == targetProto) {
+                return off;
+            }
+            if (nextHdr == 0 || nextHdr == 43 || nextHdr == 60) {
+                if (off + 2 > effectiveLen) return -1;
+                int nh = packet[off] & 0xFF;
+                int extLen = ((packet[off + 1] & 0xFF) + 1) * 8;
+                if (off + extLen > effectiveLen) return -1;
+                off += extLen;
+                nextHdr = nh;
+            } else if (nextHdr == 44) {
+                // Fragment header is fixed 8 bytes; accept only atomic unfragmented packets (offset=0, M=0)
+                if (off + 8 > effectiveLen) return -1;
+                int fragField = u16(packet, off + 2);
+                if ((fragField & 0xFFF9) != 0) return -1;
+                nextHdr = packet[off] & 0xFF;
+                off += 8;
+            } else {
+                return -1;
+            }
+        }
+        return -1;
+    }
+
     private static ParsedUdpPacket parseIpv6Udp(byte[] packet, int length) {
-        if (length < 48 || (packet[6] & 0xFF) != PROTO_UDP) {
+        if (length < 48) {
             return null;
         }
         int payloadFieldLen = u16(packet, 4);
-        int effectiveLen = Math.min(length, 40 + payloadFieldLen);
-        if (effectiveLen < 48) {
+        int effectiveLen = 40 + payloadFieldLen;
+        if (effectiveLen > length || effectiveLen < 48) {
             return null;
         }
-        int srcPort = u16(packet, 40);
-        int dstPort = u16(packet, 42);
+        int udpOff = findIpv6TransportOffset(packet, effectiveLen, PROTO_UDP);
+        if (udpOff < 40 || udpOff + 8 > effectiveLen) {
+            return null;
+        }
+        int srcPort = u16(packet, udpOff);
+        int dstPort = u16(packet, udpOff + 2);
         if (dstPort != DNS_PORT) {
             return null;
         }
-        int udpLen = u16(packet, 44);
-        int payloadOffset = 48;
-        int payloadLen = Math.min(udpLen - 8, effectiveLen - payloadOffset);
+        int udpLen = u16(packet, udpOff + 4);
+        int payloadOffset = udpOff + 8;
+        if (udpLen < 8 || udpOff + udpLen > effectiveLen) {
+            return null;
+        }
+        int payloadLen = udpLen - 8;
         if (payloadLen < 12) {
             return null;
         }
@@ -185,6 +231,9 @@ public final class DnsPacket {
         if (version == 4) {
             int ihl = (packet[0] & 0x0F) * 4;
             if (ihl < 20 || length < ihl + 20 || (packet[9] & 0xFF) != PROTO_TCP) return null;
+            if ((u16(packet, 6) & 0x3FFF) != 0) return null;
+            int totalLen = u16(packet, 2);
+            if (totalLen < ihl + 20 || totalLen > length) return null;
             int srcPort = u16(packet, ihl);
             int dstPort = u16(packet, ihl + 2);
             int flags = packet[ihl + 13] & 0xFF;
@@ -194,12 +243,16 @@ public final class DnsPacket {
             byte[] dstIp = Arrays.copyOfRange(packet, 16, 20);
             return buildIpv4TcpRst(dstIp, srcIp, dstPort, srcPort, seq + 1L);
         } else if (version == 6) {
-            if (length < 60 || (packet[6] & 0xFF) != PROTO_TCP) return null;
-            int srcPort = u16(packet, 40);
-            int dstPort = u16(packet, 42);
-            int flags = packet[53] & 0xFF;
+            if (length < 60) return null;
+            int effectiveLen = 40 + u16(packet, 4);
+            if (effectiveLen > length || effectiveLen < 60) return null;
+            int tcpOff = findIpv6TransportOffset(packet, effectiveLen, PROTO_TCP);
+            if (tcpOff < 40 || tcpOff + 20 > effectiveLen) return null;
+            int srcPort = u16(packet, tcpOff);
+            int dstPort = u16(packet, tcpOff + 2);
+            int flags = packet[tcpOff + 13] & 0xFF;
             if (dstPort != DNS_PORT || (flags & 0x02) == 0 || (flags & 0x04) != 0) return null;
-            long seq = u32(packet, 44);
+            long seq = u32(packet, tcpOff + 4);
             byte[] srcIp = Arrays.copyOfRange(packet, 8, 24);
             byte[] dstIp = Arrays.copyOfRange(packet, 24, 40);
             return buildIpv6TcpRst(dstIp, srcIp, dstPort, srcPort, seq + 1L);

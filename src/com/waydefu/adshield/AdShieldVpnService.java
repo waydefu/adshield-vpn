@@ -23,11 +23,8 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.net.DatagramSocket;
 import java.net.Socket;
-import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -55,7 +52,6 @@ public final class AdShieldVpnService extends VpnService {
     private static final String VIRTUAL_DNS_V6 = "fd00:1:fd00:1:fd00:1:fd00:2";
 
     private static final int UPSTREAM_TIMEOUT_MS = 2200;
-    private static final int MAX_INFLIGHT_COALESCE = 64;
 
     private static final String CHANNEL_ID = "adshield_vpn_channel";
     private static final int NOTIF_ID = 1001;
@@ -66,7 +62,6 @@ public final class AdShieldVpnService extends VpnService {
         final ParcelFileDescriptor pfd;
         final FileOutputStream out;
         final ExecutorService executor;
-        final ConcurrentHashMap<String, CompletableFuture<byte[]>> inFlight = new ConcurrentHashMap<>();
         Thread readerThread;
 
         VpnSession(ParcelFileDescriptor pfd) {
@@ -98,10 +93,6 @@ public final class AdShieldVpnService extends VpnService {
             if (!alive.compareAndSet(true, false)) {
                 return;
             }
-            for (CompletableFuture<byte[]> f : inFlight.values()) {
-                f.complete(null);
-            }
-            inFlight.clear();
             try {
                 pfd.close();
             } catch (IOException ignored) {
@@ -126,14 +117,20 @@ public final class AdShieldVpnService extends VpnService {
             return protect(socket);
         }
     });
+    private final DnsResolutionCoordinator coordinator = new DnsResolutionCoordinator(
+            dnsCache,
+            () -> VpnStateStore.getInstance().isPaused(),
+            domain -> BlocklistEngine.getInstance().match(domain),
+            domain -> BlocklistEngine.getInstance().isWhitelisted(domain),
+            this::forwardToUpstreamWithTcpFallback,
+            upstreamResolver::closeConnections,
+            System::currentTimeMillis,
+            UPSTREAM_TIMEOUT_MS * 2L);
     private volatile VpnSession currentSession;
     private volatile boolean notifUpdateScheduled = false;
     private ConnectivityManager.NetworkCallback networkCallback;
 
-    private final Runnable rulesChangedListener = () -> {
-        dnsCache.clear();
-        upstreamResolver.closeConnections();
-    };
+    private final Runnable rulesChangedListener = () -> coordinator.invalidate(true);
 
     private final Runnable notifRefreshRunnable = () -> {
         notifUpdateScheduled = false;
@@ -160,7 +157,7 @@ public final class AdShieldVpnService extends VpnService {
                 store.notifyNow();
                 mainHandler.postDelayed(this, 1000);
             } else {
-                dnsCache.clear();
+                coordinator.invalidate(false);
                 updateNotification();
                 store.notifyNow();
                 requestTileSync();
@@ -217,8 +214,8 @@ public final class AdShieldVpnService extends VpnService {
 
             case ACTION_PAUSE_60S:
                 if (isSessionAlive()) {
-                    dnsCache.clear();
                     VpnStateStore.getInstance().pauseForMillis(60_000L);
+                    coordinator.invalidate(false);
                     mainHandler.removeCallbacks(pauseExpiryTick);
                     mainHandler.postDelayed(pauseExpiryTick, 1000);
                     updateNotification();
@@ -228,8 +225,8 @@ public final class AdShieldVpnService extends VpnService {
 
             case ACTION_RESUME:
                 if (isSessionAlive()) {
-                    dnsCache.clear();
                     VpnStateStore.getInstance().resumeNow();
+                    coordinator.invalidate(false);
                     mainHandler.removeCallbacks(pauseExpiryTick);
                     updateNotification();
                     requestTileSync();
@@ -256,6 +253,7 @@ public final class AdShieldVpnService extends VpnService {
             updateNotification();
             return;
         }
+        VpnStateStore.getInstance().clearLastError();
         if (VpnService.prepare(this) != null) {
             Log.w(TAG, "VPN permission not granted; stopping service cleanly");
             stopVpn();
@@ -284,30 +282,34 @@ public final class AdShieldVpnService extends VpnService {
         BlocklistEngine engine = BlocklistEngine.getInstance();
         BlocklistEngine.ScopeMode scopeMode = engine.getScopeMode();
         String targetPkg = engine.getTargetPackage();
-        boolean appliedSingleApp = false;
-        // Strictly enforce Android VpnService.Builder allow/disallow mutual exclusivity.
-        if (scopeMode == BlocklistEngine.ScopeMode.ONLY && !targetPkg.isEmpty()) {
-            try {
-                builder.addAllowedApplication(targetPkg);
-                appliedSingleApp = true;
-            } catch (Exception e) {
-                Log.w(TAG, "Target package not found (" + targetPkg + "), falling back to system-wide: " + e.getMessage());
-            }
-        }
-        if (!appliedSingleApp) {
-            try {
-                builder.addDisallowedApplication(getPackageName());
-            } catch (Exception ignored) {
-            }
-            if (scopeMode == BlocklistEngine.ScopeMode.EXCLUDE) {
-                Set<String> excluded = engine.getExcludedPackagesSnapshot();
-                for (String pkg : excluded) {
+        boolean scopeApplied = DnsResolutionCoordinator.applyScopePolicy(
+                scopeMode,
+                targetPkg,
+                engine.getExcludedPackagesSnapshot(),
+                getPackageName(),
+                pkg -> {
+                    try {
+                        builder.addAllowedApplication(pkg);
+                        return true;
+                    } catch (Exception e) {
+                        Log.w(TAG, "Single-app target unavailable; refusing system-wide fallback");
+                        return false;
+                    }
+                },
+                pkg -> {
                     try {
                         builder.addDisallowedApplication(pkg);
+                        return true;
                     } catch (Exception ignored) {
+                        return false;
                     }
-                }
-            }
+                });
+        if (!scopeApplied) {
+            VpnStateStore.getInstance().setLastError(
+                    "指定單一 App 套件不存在（" + targetPkg + "），已拒絕靜默擴大為全機防護");
+            stopVpn();
+            stopSelf();
+            return;
         }
 
         ParcelFileDescriptor pfd;
@@ -315,6 +317,7 @@ public final class AdShieldVpnService extends VpnService {
             pfd = builder.establish();
         } catch (Throwable t) {
             Log.e(TAG, "Failed to establish VPN interface", t);
+            VpnStateStore.getInstance().setLastError("無法建立本機 VPN 介面");
             stopVpn();
             stopSelf();
             return;
@@ -322,12 +325,13 @@ public final class AdShieldVpnService extends VpnService {
 
         if (pfd == null) {
             Log.e(TAG, "VPN establish returned null (permission missing or revoked)");
+            VpnStateStore.getInstance().setLastError("VPN 權限未授予或已被系統撤銷");
             stopVpn();
             stopSelf();
             return;
         }
 
-        dnsCache.clear();
+        coordinator.invalidate(true);
         BlocklistEngine.getInstance().addRulesChangedListener(rulesChangedListener);
         registerNetworkChangeCallback();
 
@@ -340,17 +344,21 @@ public final class AdShieldVpnService extends VpnService {
         session.readerThread = new Thread(() -> runTunReadLoop(session), "AdShield-TunReader");
         session.readerThread.start();
         updateNotification();
-        Log.i(TAG, "AdShield VPN started (singleApp=" + appliedSingleApp + ", target=" + targetPkg + ")");
+        Log.i(TAG, "AdShield VPN started (scope=" + scopeMode.name() + ")");
     }
 
     private void runTunReadLoop(final VpnSession session) {
         byte[] buffer = new byte[4096];
         FileInputStream in = new FileInputStream(session.pfd.getFileDescriptor());
+        boolean unexpectedExit = false;
         try {
             while (session.alive.get()) {
                 int len = in.read(buffer);
-                if (len <= 0) {
-                    if (!session.alive.get()) break;
+                if (len < 0) {
+                    unexpectedExit = session.alive.get();
+                    break;
+                }
+                if (len == 0) {
                     continue;
                 }
                 final DnsPacket.ParsedUdpPacket req = DnsPacket.parseIncomingDns(buffer, len);
@@ -366,53 +374,56 @@ public final class AdShieldVpnService extends VpnService {
             }
         } catch (IOException e) {
             if (session.alive.get()) {
-                Log.w(TAG, "TUN read loop ended: " + e.getMessage());
+                unexpectedExit = true;
+                Log.w(TAG, "TUN read loop ended unexpectedly: " + e.getMessage());
+            }
+        } catch (Throwable t) {
+            if (session.alive.get()) {
+                unexpectedExit = true;
+                Log.e(TAG, "TUN read loop crashed", t);
+            }
+        } finally {
+            if (unexpectedExit && session.alive.get()) {
+                handleUnexpectedTunExit(session);
             }
         }
+    }
+
+    private void handleUnexpectedTunExit(final VpnSession failedSession) {
+        failedSession.close();
+        VpnStateStore.getInstance().setLastError("VPN TUN 介面異常中斷，防護已自動停止");
+        VpnStateStore.getInstance().setRunning(false);
+        requestTileSync();
+        mainHandler.post(() -> {
+            if (currentSession == failedSession) {
+                stopVpn();
+                stopSelf();
+            }
+        });
     }
 
     private void handleDnsRequest(final VpnSession session, final DnsPacket.ParsedUdpPacket req) {
         final String domain = req.queryDomain;
         final VpnStateStore store = VpnStateStore.getInstance();
-        final BlocklistEngine engine = BlocklistEngine.getInstance();
-        final boolean paused = store.isPaused();
-
-        // 1. Direct rule match (fast path on reader thread, < 3us P99)
-        if (domain != null && !paused) {
-            final BlocklistEngine.MatchResult match = engine.match(domain);
-            if (match.blocked) {
-                byte[] nx = DnsPacket.buildNxDomainResponse(req.dnsPayload);
-                byte[] respPkt = DnsPacket.buildUdpResponsePacket(req, nx, nx.length);
-                boolean wrote = session.writePacket(respPkt);
-                store.recordQuery(
-                        domain,
-                        wrote ? VpnStateStore.Outcome.BLOCKED : VpnStateStore.Outcome.FAILED,
-                        wrote ? match : null,
-                        false);
-                return;
-            }
-        }
-
-        // 2. Cache hit check (when not paused and query carries safe cache/coalesce metadata)
         final String cacheKey = DnsPacket.extractQueryCacheKey(req.dnsPayload);
-        if (!paused && cacheKey != null) {
-            byte[] cached = dnsCache.getForQuery(cacheKey, req.dnsPayload, System.currentTimeMillis());
-            if (cached != null) {
-                boolean wrote = writeDnsResponseCheckingMtu(session, req, cached);
-                store.recordQuery(
-                        domain,
-                        wrote ? VpnStateStore.Outcome.ALLOWED : VpnStateStore.Outcome.FAILED,
-                        null,
-                        wrote);
-                return;
-            }
+
+        // 1. Non-blocking fast path (direct rule block or cache hit)
+        DnsResolutionCoordinator.Decision fast = coordinator.tryFastPath(req.dnsPayload, domain, cacheKey);
+        if (fast != null) {
+            deliverDecision(session, req, domain, fast, store);
+            return;
         }
 
         if (!session.alive.get() || session.executor.isShutdown()) return;
 
-        // 3. Upstream resolve with in-flight coalescing & bounded worker queue
+        // 2. Upstream resolve with same-generation coalescing & bounded worker queue
         try {
-            session.executor.execute(() -> resolveUpstreamAndDeliver(session, req, domain, cacheKey, paused));
+            session.executor.execute(() -> {
+                if (!session.alive.get()) return;
+                DnsResolutionCoordinator.Decision dec = coordinator.resolveUpstream(req.dnsPayload, domain, cacheKey);
+                if (!session.alive.get()) return;
+                deliverDecision(session, req, domain, dec, store);
+            });
         } catch (RuntimeException rejected) {
             byte[] sf = DnsPacket.buildServFailResponse(req.dnsPayload);
             session.writePacket(DnsPacket.buildUdpResponsePacket(req, sf, sf.length));
@@ -422,98 +433,19 @@ public final class AdShieldVpnService extends VpnService {
         }
     }
 
-    private void resolveUpstreamAndDeliver(
+    private void deliverDecision(
             VpnSession session,
             DnsPacket.ParsedUdpPacket req,
             String domain,
-            String cacheKey,
-            boolean paused) {
-        if (!session.alive.get()) return;
-        VpnStateStore store = VpnStateStore.getInstance();
-        BlocklistEngine engine = BlocklistEngine.getInstance();
-
-        byte[] upstreamResp = resolveWithCoalescing(session, req.dnsPayload, cacheKey);
-        if (upstreamResp == null || upstreamResp.length < 12) {
-            byte[] sf = DnsPacket.buildServFailResponse(req.dnsPayload);
-            session.writePacket(DnsPacket.buildUdpResponsePacket(req, sf, sf.length));
-            if (domain != null) {
-                store.recordQuery(domain, VpnStateStore.Outcome.FAILED, null, false);
-            }
-            return;
-        }
-
-        byte[] tailored = DnsPacket.rewriteResponseForQuery(upstreamResp, req.dnsPayload, 0);
-        if (!DnsPacket.validateResponseMatchesQuery(req.dnsPayload, tailored)) {
-            byte[] sf = DnsPacket.buildServFailResponse(req.dnsPayload);
-            session.writePacket(DnsPacket.buildUdpResponsePacket(req, sf, sf.length));
-            if (domain != null) {
-                store.recordQuery(domain, VpnStateStore.Outcome.FAILED, null, false);
-            }
-            return;
-        }
-
-        // Upstream error RCODE (SERVFAIL/REFUSED/FORMERR/NOTIMP): deliver as-is, never cache, count as FAILED
-        if (DnsPacket.isErrorRcode(tailored)) {
-            writeDnsResponseCheckingMtu(session, req, tailored);
-            if (domain != null) {
-                store.recordQuery(domain, VpnStateStore.Outcome.FAILED, null, false);
-            }
-            return;
-        }
-
-        // CNAME chain filtering (honors explicit user whitelist on original queried domain)
-        if (domain != null && !paused && !engine.isWhitelisted(domain)) {
-            List<String> cnames = DnsPacket.extractCnameTargets(tailored);
-            for (String cname : cnames) {
-                BlocklistEngine.MatchResult cnameMatch = engine.match(cname);
-                if (cnameMatch.blocked) {
-                    byte[] nx = DnsPacket.buildNxDomainResponse(req.dnsPayload);
-                    byte[] respPkt = DnsPacket.buildUdpResponsePacket(req, nx, nx.length);
-                    boolean wrote = session.writePacket(respPkt);
-                    store.recordQuery(
-                            domain,
-                            wrote ? VpnStateStore.Outcome.BLOCKED : VpnStateStore.Outcome.FAILED,
-                            wrote ? cnameMatch : null,
-                            false);
-                    return;
-                }
-            }
-        }
-
-        // Cache safe response before delivering
-        if (!paused && cacheKey != null) {
-            dnsCache.put(cacheKey, tailored, System.currentTimeMillis());
-        }
-
-        boolean delivered = writeDnsResponseCheckingMtu(session, req, tailored);
+            DnsResolutionCoordinator.Decision dec,
+            VpnStateStore store) {
+        boolean wrote = (dec.outcome == VpnStateStore.Outcome.BLOCKED)
+                ? session.writePacket(DnsPacket.buildUdpResponsePacket(req, dec.dnsResponse, dec.dnsResponse.length))
+                : writeDnsResponseCheckingMtu(session, req, dec.dnsResponse);
         if (domain != null) {
-            VpnStateStore.Outcome outcome = delivered
-                    ? (paused ? VpnStateStore.Outcome.PAUSED : VpnStateStore.Outcome.ALLOWED)
-                    : VpnStateStore.Outcome.FAILED;
-            store.recordQuery(domain, outcome, null, false);
-        }
-    }
-
-    private byte[] resolveWithCoalescing(VpnSession session, byte[] dnsQuery, String cacheKey) {
-        if (cacheKey == null || session.inFlight.size() >= MAX_INFLIGHT_COALESCE) {
-            return forwardToUpstreamWithTcpFallback(dnsQuery);
-        }
-        CompletableFuture<byte[]> newFuture = new CompletableFuture<>();
-        CompletableFuture<byte[]> existing = session.inFlight.putIfAbsent(cacheKey, newFuture);
-        if (existing != null) {
-            try {
-                return existing.get(UPSTREAM_TIMEOUT_MS * 2L, TimeUnit.MILLISECONDS);
-            } catch (Exception ignored) {
-                return null;
-            }
-        }
-        byte[] resp = null;
-        try {
-            resp = forwardToUpstreamWithTcpFallback(dnsQuery);
-            return resp;
-        } finally {
-            newFuture.complete(resp);
-            session.inFlight.remove(cacheKey, newFuture);
+            VpnStateStore.Outcome finalOutcome = wrote ? dec.outcome : VpnStateStore.Outcome.FAILED;
+            BlocklistEngine.MatchResult match = (wrote && dec.outcome == VpnStateStore.Outcome.BLOCKED) ? dec.match : null;
+            store.recordQuery(domain, finalOutcome, match, wrote && dec.cacheHit);
         }
     }
 
@@ -539,14 +471,12 @@ public final class AdShieldVpnService extends VpnService {
             ConnectivityManager.NetworkCallback cb = new ConnectivityManager.NetworkCallback() {
                 @Override
                 public void onAvailable(Network network) {
-                    dnsCache.clear();
-                    upstreamResolver.closeConnections();
+                    coordinator.invalidate(true);
                 }
 
                 @Override
                 public void onLost(Network network) {
-                    dnsCache.clear();
-                    upstreamResolver.closeConnections();
+                    coordinator.invalidate(true);
                 }
             };
             cm.registerDefaultNetworkCallback(cb);
@@ -572,8 +502,7 @@ public final class AdShieldVpnService extends VpnService {
 
     private void stopVpnInternal(boolean clearForeground) {
         notifUpdateScheduled = false;
-        dnsCache.clear();
-        upstreamResolver.closeConnections();
+        coordinator.closeSession();
         BlocklistEngine.getInstance().removeRulesChangedListener(rulesChangedListener);
         unregisterNetworkChangeCallback();
         VpnStateStore.getInstance().removeListener(stateListener);
@@ -632,7 +561,7 @@ public final class AdShieldVpnService extends VpnService {
         VpnStateStore.StatsSnapshot snap = store.getSnapshot();
         BlocklistEngine engine = BlocklistEngine.getInstance();
         boolean paused = store.isPaused();
-        boolean singleApp = engine.isSingleAppMode();
+        BlocklistEngine.ScopeMode scopeMode = engine.getScopeMode();
         String rate = VpnStateStore.formatBlockRate(snap.blocked, snap.allowed);
 
         String title;
@@ -641,7 +570,13 @@ public final class AdShieldVpnService extends VpnService {
             title = "AdShield 暫停放行中（剩餘 " + store.getPauseRemainingSeconds() + " 秒）";
             text = "DNS 查詢暫時放行，倒數結束後自動恢復過濾";
         } else {
-            title = singleApp ? "AdShield DNS 過濾中 · " + engine.getTargetPackage() : "AdShield 全機 DNS 過濾中";
+            if (scopeMode == BlocklistEngine.ScopeMode.ONLY) {
+                title = "AdShield 單一 App 過濾中 · " + engine.getTargetPackage();
+            } else if (scopeMode == BlocklistEngine.ScopeMode.EXCLUDE) {
+                title = "AdShield 全機過濾（排除 " + engine.getExcludedPackagesSnapshot().size() + " 個 App）";
+            } else {
+                title = "AdShield 全機 DNS 過濾中";
+            }
             String failedPart = (snap.failed > 0) ? (" · 失敗 " + snap.failed) : "";
             text = "DNS 攔截 " + snap.blocked + " 次（比例 " + rate + "）" + failedPart + " · 低耗電過濾";
         }

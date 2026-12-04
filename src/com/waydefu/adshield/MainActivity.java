@@ -842,8 +842,10 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         BlocklistEngine engine = BlocklistEngine.getInstance();
         boolean running = store.isRunning();
         boolean paused = store.isPaused();
-        boolean singleApp = engine.isSingleAppMode();
+        BlocklistEngine.ScopeMode scopeMode = engine.getScopeMode();
+        boolean singleApp = (scopeMode == BlocklistEngine.ScopeMode.ONLY);
         String targetPkg = engine.getTargetPackage();
+        String lastErr = store.getLastError();
 
         // Private DNS check (guarded against OEM restrictions)
         boolean privDnsConflict = false;
@@ -871,7 +873,15 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             powerIcon.setColorFilter(C_TEXT_SECONDARY);
 
             heroHeadline.setText("點擊開啟 DNS 防護");
-            heroSubline.setText(singleApp ? "目前設定：僅過濾 " + targetPkg : "目前設定：全機 DNS 查詢過濾");
+            if (lastErr != null && !lastErr.isEmpty()) {
+                heroSubline.setText("⚠ " + lastErr);
+            } else if (scopeMode == BlocklistEngine.ScopeMode.ONLY) {
+                heroSubline.setText("目前設定：僅過濾 " + targetPkg);
+            } else if (scopeMode == BlocklistEngine.ScopeMode.EXCLUDE) {
+                heroSubline.setText("目前設定：全機過濾（排除 " + engine.getExcludedPackagesSnapshot().size() + " 個 App）");
+            } else {
+                heroSubline.setText("目前設定：全機 DNS 查詢過濾");
+            }
             pauseActionBtn.setVisibility(View.GONE);
         } else if (paused) {
             long rem = store.getPauseRemainingSeconds();
@@ -898,10 +908,16 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             powerCircle.setBackground(circle(C_EMERALD, 0x00000000, 0));
             powerIcon.setColorFilter(C_BG);
 
-            heroHeadline.setText(singleApp ? "單一 App DNS 過濾中" : "全機 DNS 過濾中");
-            heroSubline.setText(singleApp
-                    ? "目標套件：" + targetPkg + " · 其他 App 直連"
-                    : "僅過濾 DNS 查詢 · 主流量直連不耗電");
+            if (scopeMode == BlocklistEngine.ScopeMode.ONLY) {
+                heroHeadline.setText("單一 App DNS 過濾中");
+                heroSubline.setText("目標套件：" + targetPkg + " · 其他 App 直連");
+            } else if (scopeMode == BlocklistEngine.ScopeMode.EXCLUDE) {
+                heroHeadline.setText("全機 DNS 過濾中（含排除名單）");
+                heroSubline.setText("已排除 " + engine.getExcludedPackagesSnapshot().size() + " 個 App · 主流量直連不耗電");
+            } else {
+                heroHeadline.setText("全機 DNS 過濾中");
+                heroSubline.setText("僅過濾 DNS 查詢 · 主流量直連不耗電");
+            }
             pauseActionBtn.setVisibility(View.VISIBLE);
             pauseActionBtn.setText("暫停 60 秒（臨時放行 DNS）");
             pauseActionBtn.setTextColor(C_TEXT_PRIMARY);
@@ -918,7 +934,6 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
                 + "（以 1.5 秒去重事件計，非廣告展示攔截率）");
 
         // Scope switch & subtitles
-        BlocklistEngine.ScopeMode scopeMode = engine.getScopeMode();
         suppressSwitchCallback = true;
         singleAppSwitch.setChecked(singleApp);
         suppressSwitchCallback = false;
@@ -1513,6 +1528,12 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
                         Toast.makeText(this, "請輸入完整的套件名（例如 com.example.app）", Toast.LENGTH_SHORT).show();
                         return;
                     } else {
+                        try {
+                            getPackageManager().getPackageInfo(pkg, 0);
+                        } catch (Exception notFound) {
+                            Toast.makeText(this, "找不到已安裝套件：" + pkg + "（拒絕套用以免範圍不符）", Toast.LENGTH_LONG).show();
+                            return;
+                        }
                         engine.setSingleAppTarget(this, true, pkg);
                     }
                     AdShieldVpnService.reconfigureIfRunning(this);

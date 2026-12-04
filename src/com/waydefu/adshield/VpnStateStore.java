@@ -133,6 +133,7 @@ public final class VpnStateStore {
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicLong pausedUntilMs = new AtomicLong(0L);
     private final AtomicBoolean loggingEnabled = new AtomicBoolean(true);
+    private volatile String lastError = "";
 
     private final Object stateLock = new Object();
     private final StatsHistoryStore historyStore = new StatsHistoryStore();
@@ -233,6 +234,19 @@ public final class VpnStateStore {
             pausedUntilMs.set(0L);
         }
         notifyNow();
+    }
+
+    public void setLastError(String message) {
+        this.lastError = (message != null) ? message : "";
+        notifyNow();
+    }
+
+    public void clearLastError() {
+        this.lastError = "";
+    }
+
+    public String getLastError() {
+        return lastError;
     }
 
     public void pauseForMillis(long durationMs) {
