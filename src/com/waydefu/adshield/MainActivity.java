@@ -516,11 +516,9 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         // Stats
         long blocked = store.getBlockedCount();
         long allowed = store.getAllowedCount();
-        long total = blocked + allowed;
         statBlockedValue.setText(String.valueOf(blocked));
         statAllowedValue.setText(String.valueOf(allowed));
-        int pct = total > 0 ? (int) Math.round((blocked * 100.0) / total) : 0;
-        statRatioValue.setText(pct + "%");
+        statRatioValue.setText(VpnStateStore.formatBlockRate(blocked, allowed));
 
         // Scope switch
         suppressSwitchCallback = true;

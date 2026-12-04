@@ -6,7 +6,10 @@ import android.os.Looper;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
@@ -33,7 +36,12 @@ public final class VpnStateStore {
     }
 
     private static final int MAX_LOG_ENTRIES = 150;
-    private static final VpnStateStore INSTANCE = new VpnStateStore();
+    private static final long BURST_DEDUP_WINDOW_MS = 1500L;
+    private static final int MAX_DEDUP_KEYS = 64;
+
+    private static final class Holder {
+        static final VpnStateStore INSTANCE = new VpnStateStore();
+    }
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final CopyOnWriteArrayList<Listener> listeners = new CopyOnWriteArrayList<>();
@@ -43,13 +51,19 @@ public final class VpnStateStore {
     private final AtomicLong blockedCount = new AtomicLong(0L);
     private final AtomicLong allowedCount = new AtomicLong(0L);
     private final Deque<QueryEntry> recentQueries = new ArrayDeque<>(MAX_LOG_ENTRIES);
+    private final LinkedHashMap<String, Long> recentBurstMap = new LinkedHashMap<String, Long>(MAX_DEDUP_KEYS, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<String, Long> eldest) {
+            return size() > MAX_DEDUP_KEYS;
+        }
+    };
 
     private volatile boolean notifyScheduled = false;
 
     private VpnStateStore() {}
 
     public static VpnStateStore getInstance() {
-        return INSTANCE;
+        return Holder.INSTANCE;
     }
 
     public void addListener(Listener listener) {
@@ -107,17 +121,44 @@ public final class VpnStateStore {
         return allowedCount.get();
     }
 
+    /**
+     * Formats block ratio cleanly: 1 decimal place when between 0% and 10%, integer otherwise.
+     */
+    public static String formatBlockRate(long blocked, long allowed) {
+        long total = blocked + allowed;
+        if (total <= 0L || blocked <= 0L) {
+            return "0%";
+        }
+        double pct = (blocked * 100.0) / total;
+        if (pct < 10.0) {
+            return String.format(Locale.US, "%.1f%%", pct);
+        }
+        return Math.round(pct) + "%";
+    }
+
+    /**
+     * Records a DNS lookup for stats & live feed.
+     * Collapses simultaneous A/AAAA/HTTPS burst queries for the same (domain, blocked) within 1.5s
+     * so one domain resolution is counted once instead of 2-3x.
+     */
     public void recordQuery(String domain, boolean blocked) {
+        long now = System.currentTimeMillis();
+        String dedupKey = (blocked ? "B:" : "A:") + domain;
+        synchronized (recentQueries) {
+            Long prev = recentBurstMap.get(dedupKey);
+            if (prev != null && (now - prev) < BURST_DEDUP_WINDOW_MS) {
+                return;
+            }
+            recentBurstMap.put(dedupKey, now);
+            recentQueries.addFirst(new QueryEntry(now, domain, blocked));
+            while (recentQueries.size() > MAX_LOG_ENTRIES) {
+                recentQueries.removeLast();
+            }
+        }
         if (blocked) {
             blockedCount.incrementAndGet();
         } else {
             allowedCount.incrementAndGet();
-        }
-        synchronized (recentQueries) {
-            recentQueries.addFirst(new QueryEntry(System.currentTimeMillis(), domain, blocked));
-            while (recentQueries.size() > MAX_LOG_ENTRIES) {
-                recentQueries.removeLast();
-            }
         }
         scheduleThrottledNotify();
     }
@@ -131,6 +172,7 @@ public final class VpnStateStore {
     public void clearLogs() {
         synchronized (recentQueries) {
             recentQueries.clear();
+            recentBurstMap.clear();
         }
         blockedCount.set(0L);
         allowedCount.set(0L);

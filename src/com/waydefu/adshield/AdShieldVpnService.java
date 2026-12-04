@@ -59,6 +59,22 @@ public final class AdShieldVpnService extends VpnService {
     private volatile FileOutputStream tunOut;
     private Thread readerThread;
     private ExecutorService dnsExecutor;
+    private volatile boolean notifUpdateScheduled = false;
+
+    private final Runnable notifRefreshRunnable = () -> {
+        notifUpdateScheduled = false;
+        if (active.get()) {
+            updateNotification();
+        }
+    };
+
+    private final VpnStateStore.Listener stateListener = this::scheduleNotificationUpdate;
+
+    private void scheduleNotificationUpdate() {
+        if (!active.get() || notifUpdateScheduled) return;
+        notifUpdateScheduled = true;
+        mainHandler.postDelayed(notifRefreshRunnable, 1500L);
+    }
 
     private final Runnable pauseExpiryTick = new Runnable() {
         @Override
@@ -216,6 +232,7 @@ public final class AdShieldVpnService extends VpnService {
         tunInterface = pfd;
         tunOut = new FileOutputStream(pfd.getFileDescriptor());
         active.set(true);
+        VpnStateStore.getInstance().addListener(stateListener);
         VpnStateStore.getInstance().setRunning(true);
         requestTileSync();
 
@@ -324,7 +341,10 @@ public final class AdShieldVpnService extends VpnService {
 
     private void stopVpnInternal(boolean clearForeground) {
         active.set(false);
+        notifUpdateScheduled = false;
+        VpnStateStore.getInstance().removeListener(stateListener);
         mainHandler.removeCallbacks(pauseExpiryTick);
+        mainHandler.removeCallbacks(notifRefreshRunnable);
 
         ParcelFileDescriptor pfd = tunInterface;
         tunInterface = null;
@@ -390,6 +410,8 @@ public final class AdShieldVpnService extends VpnService {
         boolean paused = store.isPaused();
         boolean singleApp = engine.isSingleAppMode();
         long blocked = store.getBlockedCount();
+        long allowed = store.getAllowedCount();
+        String rate = VpnStateStore.formatBlockRate(blocked, allowed);
 
         String title;
         String text;
@@ -398,7 +420,7 @@ public final class AdShieldVpnService extends VpnService {
             text = "廣告暫時放行，倒數結束後自動恢復攔截";
         } else {
             title = singleApp ? "AdShield 保護中 · " + engine.getTargetPackage() : "AdShield 全機廣告攔截中";
-            text = "已攔截 " + blocked + " 次廣告請求 · 低耗電 DNS 過濾";
+            text = "已攔截 " + blocked + " 次廣告（攔截率 " + rate + "）· 低耗電 DNS 過濾";
         }
 
         Intent openIntent = new Intent(this, MainActivity.class);
