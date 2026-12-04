@@ -6,8 +6,8 @@ Parent tracking issue: [#3](https://github.com/waydefu/adshield-vpn/issues/3).
 | :--- | :--- | :--- | :--- | :--- |
 | W0 | [#4](https://github.com/waydefu/adshield-vpn/issues/4) | Governance audit, stats contract & copy fix, concurrency hardening, v1.0.2 baseline & rule inventory | Done (device metrics NOT VERIFIED) | PR #11 (`9e230e3`) |
 | W1 | [#5](https://github.com/waydefu/adshield-vpn/issues/5) | Curated rules with provider/category tags, manual HTTPS update, SHA-256 verification, atomic swap & rollback | Done (device tests NOT VERIFIED) | PR #12 (`5f996be`) |
-| W2 | [#6](https://github.com/waydefu/adshield-vpn/issues/6) | Lightweight stats core, provider/category attribution, bounded local daily/hourly persistence | In progress | `StatsHistoryStore`, PR pending |
-| W3 | [#7](https://github.com/waydefu/adshield-vpn/issues/7) | Native Android Canvas/View stats dashboard (donut charts, Top-10, 1d/7d/30d trends, a11y) | Pending (depends on W2) | — |
+| W2 | [#6](https://github.com/waydefu/adshield-vpn/issues/6) | Lightweight stats core, provider/category attribution, bounded local daily/hourly persistence | Done (device tests NOT VERIFIED) | PR #13 (`4b2c297`) |
+| W3 | [#7](https://github.com/waydefu/adshield-vpn/issues/7) | Native Android Canvas/View stats dashboard (donut charts, Top-10, 1d/7d/30d trends, a11y) | In progress | `DonutChartView`, `TrendBarChartView`, `StatsChartMath`, PR pending |
 | W4 | [#8](https://github.com/waydefu/adshield-vpn/issues/8) | Bounded TTL DNS cache, TCP fallback audit/impl, CNAME chain filtering, IPv6/malformed packet hardening | Pending (depends on W3) | — |
 | W5 | [#9](https://github.com/waydefu/adshield-vpn/issues/9) | Platform TLS DoH/DoT encrypted upstream (no silent plaintext fallback), multi-app exclude, import/export | Pending (depends on W4) | — |
 | W6 | [#10](https://github.com/waydefu/adshield-vpn/issues/10) | POCO F8 Ultra device acceptance, security audit, and v2.0 release gate | Pending (depends on W5) | — |
