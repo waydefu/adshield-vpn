@@ -15,6 +15,10 @@ DEVICE_GATES = (
     "androidMatrix", "appMatrix", "networkAndLifecycle", "dohVsDot",
 )
 ANDROID = "{http://schemas.android.com/apk/res/android}"
+# W5.7 (#25): signed APK ideal and hard limit, in exact bytes.
+APK_IDEAL_BYTES = 120_000
+APK_HARD_LIMIT_BYTES = 153_600
+ENGINEERING_ISSUES = (18, 23, 25)
 
 
 def require(condition, message):
@@ -43,13 +47,22 @@ def payload_digest(apk):
     return hashlib.sha256(json.dumps(entries, separators=(",", ":")).encode()).hexdigest()
 
 
+def check_apk_size(size):
+    """Fails above the 153,600-byte hard limit; returns a note when over the 120,000-byte ideal."""
+    require(type(size) is int and 0 < size <= APK_HARD_LIMIT_BYTES,
+            f"signed APK {size} bytes exceeds the {APK_HARD_LIMIT_BYTES:,}-byte hard limit")
+    if size > APK_IDEAL_BYTES:
+        return f"signed APK {size} bytes is {size - APK_IDEAL_BYTES} bytes over the {APK_IDEAL_BYTES:,}-byte ideal"
+    return f"signed APK {size} bytes within the {APK_IDEAL_BYTES:,}-byte ideal"
+
+
 def manifest(commit):
     return ET.fromstring(run("git", "show", f"{commit}:AndroidManifest.xml"))
 
 
 def verify(repo, owner, tag, apk, apk_info):
     require(re.fullmatch(r"v\d+\.\d+\.\d+", tag), "invalid GA tag")
-    for number in (18, 23, 10):
+    for number in (*ENGINEERING_ISSUES, 10):
         issue = api(repo, f"issues/{number}")
         require(issue["state"] == "closed" and issue["state_reason"] == "completed",
                 f"#{number} does not have completed status")
@@ -68,14 +81,14 @@ def verify(repo, owner, tag, apk, apk_info):
     require(ga == run("git", "rev-parse", "HEAD") and release["tag"] == tag, "release commit/tag mismatch")
     require(hex_value(candidate["apkSha256"], 64) and hex_value(candidate["certSha256"], 64),
             "candidate APK digest or certificate missing")
-    require(type(candidate["apkBytes"]) is int and 0 < candidate["apkBytes"] <= 100_000
-            and Path(apk).stat().st_size <= 100_000, "signed APK exceeds the 100,000-byte target")
+    check_apk_size(candidate["apkBytes"])
+    check_apk_size(Path(apk).stat().st_size)
     require(type(candidate["report"]) is int and candidate["report"] > 0, "invalid candidate report ID")
     report = api(repo, f"issues/comments/{candidate['report']}")
     require(report["issue_url"].endswith(f"/repos/{repo}/issues/10")
             and rc in report["body"] and candidate["apkSha256"] in report["body"]
             and candidate["certSha256"] in report["body"], "candidate test report does not identify the measured APK")
-    for number in (18, 23):
+    for number in ENGINEERING_ISSUES:
         reviewed = decision["engineering"][str(number)]
         require(hex_value(reviewed, 40), f"#{number} reviewed commit missing")
         run("git", "merge-base", "--is-ancestor", reviewed, rc)
@@ -109,6 +122,8 @@ if __name__ == "__main__":
     try:
         if len(sys.argv) == 3 and sys.argv[1] == "--payload-sha256":
             print(payload_digest(sys.argv[2]))
+        elif len(sys.argv) == 3 and sys.argv[1] == "--apk-size":
+            print(check_apk_size(Path(sys.argv[2]).stat().st_size))
         else:
             verify(*sys.argv[1:])
     except Exception as error:

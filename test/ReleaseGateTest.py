@@ -34,6 +34,8 @@ class ReleaseGateTest(unittest.TestCase):
         self.git("add", ".")
         self.git("commit", "-qm", "W5.5 fixture")
         w55 = self.git("rev-parse", "HEAD")
+        self.git("commit", "--allow-empty", "-qm", "W5.7 fixture")
+        w57 = self.git("rev-parse", "HEAD")
         self.git("commit", "--allow-empty", "-qm", "W5.6 candidate fixture")
         rc = self.git("rev-parse", "HEAD")
         self.manifest.write_text(self.manifest.read_text().replace('2.0.0-rc3', '2.0.0').replace('Code="6"', 'Code="7"'))
@@ -47,7 +49,7 @@ class ReleaseGateTest(unittest.TestCase):
         self.metadata.write_text("package=com.waydefu.adshield\nversionCode=7\nversionName=2.0.0\n"
                                  f"certSha256={'a'*64}\nsignedMode=release\n")
         self.decision = {
-            "status": "PASS", "engineering": {"18": w55, "23": rc},
+            "status": "PASS", "engineering": {"18": w55, "23": w55, "25": w57},
             "candidate": {"commit": rc, "apkSha256": "b"*64, "certSha256": "a"*64, "apkBytes": 98_977, "report": 11,
                           "checks": dict.fromkeys(gate.DEVICE_GATES, "PASS")},
             "release": {"commit": ga, "tag": "v2.0.0", "ciRun": 33, "payloadSha256": gate.payload_digest(self.apk)},
@@ -55,7 +57,7 @@ class ReleaseGateTest(unittest.TestCase):
         self.report = {"issue_url": "https://api.github.com/repos/owner/repo/issues/10", "body": f"{rc} {'b'*64} {'a'*64}"}
         self.ci = {"path": ".github/workflows/ci.yml", "event": "push", "head_branch": "main",
                    "head_sha": ga, "status": "completed", "conclusion": "success"}
-        self.issues = dict.fromkeys(("issues/18", "issues/23", "issues/10"),
+        self.issues = dict.fromkeys(("issues/18", "issues/23", "issues/25", "issues/10"),
                                    {"state": "closed", "state_reason": "completed"})
 
     def verify(self, *, responses=None, author="owner", decision=True):
@@ -112,8 +114,43 @@ class ReleaseGateTest(unittest.TestCase):
             self.verify()
 
     def test_candidate_size_limit(self):
-        self.decision["candidate"]["apkBytes"] = 100_001
-        with self.assertRaisesRegex(ValueError, "exceeds the 100,000-byte target"):
+        for size in (120_000, 120_001, 153_600):
+            with self.subTest(size=size):
+                self.decision["candidate"]["apkBytes"] = size
+                self.verify()
+        self.decision["candidate"]["apkBytes"] = 153_601
+        with self.assertRaisesRegex(ValueError, "exceeds the 153,600-byte hard limit"):
+            self.verify()
+
+    def test_apk_size_boundaries(self):
+        self.assertIn("within", gate.check_apk_size(120_000))
+        self.assertIn("1 bytes over the 120,000-byte ideal", gate.check_apk_size(120_001))
+        self.assertIn("over the 120,000-byte ideal", gate.check_apk_size(153_600))
+        for size in (153_601, 0, -1, 98_977.0):
+            with self.subTest(size=size), self.assertRaisesRegex(ValueError, "hard limit"):
+                gate.check_apk_size(size)
+
+    def test_signed_apk_file_over_hard_limit(self):
+        def write_apk(pad):
+            with ZipFile(self.apk, "w") as archive:
+                archive.writestr("classes.dex", b"x" * pad)
+        write_apk(0)
+        overhead = self.apk.stat().st_size  # stored entry: file size == overhead + payload
+        write_apk(153_600 - overhead)
+        self.assertEqual(self.apk.stat().st_size, 153_600)
+        self.decision["release"]["payloadSha256"] = gate.payload_digest(self.apk)
+        self.verify()
+        write_apk(153_601 - overhead)
+        self.assertEqual(self.apk.stat().st_size, 153_601)
+        self.decision["release"]["payloadSha256"] = gate.payload_digest(self.apk)
+        with self.assertRaisesRegex(ValueError, "153,600-byte hard limit"):
+            self.verify()
+
+    def test_w57_engineering_gate_required(self):
+        with self.assertRaisesRegex(ValueError, "completed status"):
+            self.verify(responses={"issues/25": {"state": "open", "state_reason": None}})
+        del self.decision["engineering"]["25"]
+        with self.assertRaises(KeyError):
             self.verify()
 
     def test_manifest_permission_and_code_change_require_new_candidate(self):

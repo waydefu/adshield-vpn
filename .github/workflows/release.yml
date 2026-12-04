@@ -96,6 +96,7 @@ jobs:
         run: |
           APK_OUTPUT="build/$APK_NAME" ./build.sh
           grep -Fx "versionName=${TAG#v}" build/APK-INFO.txt
+          python3 -B scripts/verify-ga.py --apk-size "build/$APK_NAME"
           printf 'signedMode=%s\n' "$SIGNED_MODE" >> build/APK-INFO.txt
           cd build
           sha256sum "$APK_NAME" > SHA256SUMS.txt

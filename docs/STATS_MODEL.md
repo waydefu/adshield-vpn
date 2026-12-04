@@ -1,6 +1,6 @@
 # AdShield Statistics Model & Accounting Contract
 
-Applies from W0 ([#4](https://github.com/waydefu/adshield-vpn/issues/4)) through W5.6 ([#23](https://github.com/waydefu/adshield-vpn/issues/23)).
+Applies from W0 ([#4](https://github.com/waydefu/adshield-vpn/issues/4)) through W5.7 ([#25](https://github.com/waydefu/adshield-vpn/issues/25)).
 
 ## 1. Mutually Exclusive Outcomes
 
@@ -23,7 +23,7 @@ Android's resolver (`netd`/Bionic) frequently emits `A`, `AAAA`, and `HTTPS` (ty
 
 ## 3. Block Ratio Formula & Copy Discipline
 
-$$\text{DNS Block Ratio} = \begin{cases} 0\% & \text{if } \text{blocked} + \text{allowed} = 0 \\ \frac{\text{blocked}}{\text{blocked} + \text{allowed}} \times 100\% & \text{otherwise} \end{cases}$$
+$$\text{DNS Block Ratio} = \begin{cases} \text{—} & \text{if } \text{blocked} + \text{allowed} = 0 \\ \frac{\text{blocked}}{\text{blocked} + \text{allowed}} \times 100\% & \text{otherwise} \end{cases}$$
 
 - Display rule: `< 10%` shows 1 decimal place (e.g. `2.5%`); `>= 10%` shows rounded integer (e.g. `25%`).
 - **Copy redline**: Always label as **DNS 攔截 / DNS 放行 / DNS 攔截比例** — never "真實廣告攔截成功率" or "廣告展示攔截數", because DNS resolution does not map 1:1 to rendered ad impressions.
@@ -50,3 +50,16 @@ $$\text{DNS Block Ratio} = \begin{cases} 0\% & \text{if } \text{blocked} + \text
 ## 7. Ordered History Writes (W5.6)
 
 The existing single worker processes lifecycle flush and clear requests. Disk ownership is acquired before capturing a snapshot. Capture and result accounting hold the state lock briefly. Serialization, sync, replacement, and deletion run without that lock. Clear advances the epoch at the time of the request. The worker removes an empty history or atomically replaces it with post-clear data. A failed commit keeps the current state dirty for bounded retry. In-memory changes appear immediately. Persistence is confirmed when the worker commits, so abrupt process loss before that commit remains a device check.
+
+## 8. Rule Block Execution Rate (W5.7)
+
+$$\text{Rule Block Execution Rate} = \frac{\text{ruleBlockWrites}}{\text{ruleBlockAttempts}} \times 100\%$$
+
+- **Meaning**: the share of queries that had to be answered with a rule block and whose block response the app wrote to the local TUN. It does not show that the client received the response, that an ad disappeared, or that all ads were identified. It is **not** an ad blocking rate and is a separate figure from the DNS block ratio.
+- **Granularity**: raw DNS queries, counted in `recordQuery` under the same `stateLock` as the raw outcome. Burst deduplication does not apply.
+- **Attempt** (`ruleBlockAttempts`): a final decision of `BLOCKED` under the effective policy: direct rule, custom blacklist, or CNAME target match after upstream resolution, including a stale-epoch re-check that ends in a block. It also counts when the block response cannot be built or the TUN write fails. Each query counts once, at final delivery.
+- **Write** (`ruleBlockWrites`): an attempt whose block response was written to the TUN. Every raw `BLOCKED` outcome is a write, so live `ruleBlockWrites == rawBlocked`. A failed attempt is recorded as raw `FAILED`, so `ruleBlockAttempts - ruleBlockWrites` is the failure count.
+- **Excluded**: whitelist, allowed, paused, upstream errors before a block decision, queries dropped when the worker queue is full, and queries with no parsed domain. When the session closes before or during the write, the delivery is a cancellation and records no outcome, attempt or write. This follows the existing rule for `FAILED`.
+- **Invariants**: `0 <= ruleBlockWrites <= ruleBlockAttempts`. Disabled logging records nothing. Clear, day rollover, the 30-day/256 KiB bounds and restart follow sections 5–7.
+- **Display**: `—` with no attempts; `100%` only when no attempt failed. Otherwise the value is rounded **down** to one decimal, so one failure in a billion still shows `99.9%`. The UI also shows writes, attempts and failures. Ranges add counts per day before dividing and never average percentages.
+- **History**: each day with attempts adds an `X|yyyy-MM-dd|attempts|writes` line. Readers before W5.7 ignore it. Days written before W5.7 have no `X` line and show `—`; the metric is never derived from `blocked` and old data is not treated as a verified sample. Lines with negative counts or writes above attempts are dropped.

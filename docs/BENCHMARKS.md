@@ -97,6 +97,17 @@ Both builds used ARM64 Ubuntu PRoot, OpenJDK 21, and Android platform 34. The AP
 
 ARM64 Ubuntu PRoot, OpenJDK 21, API 34, d8 36.0.0. Both samples meet the 1 ms target. An alternating RC2/RC3/RC2/RC3 run with the same 346 rules recorded P99 values of 1.98/1.88/1.88/1.72 µs. Individual latency samples include host scheduling noise. The project and CI size limits remain 100,000 bytes and 102,400 bytes, respectively. Final merged-source measurements are linked from [#23](https://github.com/waydefu/adshield-vpn/issues/23).
 
+### W5.7 Host Regression (`2.0.0-rc4` candidate, #25)
+
+| Metric | RC3 baseline (`51227b6`) | RC4 (PR #27 CI) |
+| :--- | ---: | ---: |
+| Signed APK | 98,977 bytes (98.98 KB / 96.66 KiB) | 103,073 bytes (103.07 KB / 100.66 KiB), `+4,096 bytes` |
+| Size budget | `<= 102,400 bytes` (W0–W5.6) | Ideal `<= 120,000 bytes`: **PASS**; hard `<= 153,600 bytes`: **PASS** |
+| Rule match P99 (`n=100,000`, 346 rules) | 1.56 µs | 3.16 µs / 2.21 µs (two CI builds) |
+| JVM suites | 9 PASS | 9 PASS; `ReleaseGateTest.py` 10 tests |
+
+CI ran on GitHub `ubuntu-latest` with JDK 21, platform 34 and the runner's build-tools. The growth comes from the new counters, history line, delivery classification and UI text; d8 output and zip alignment round the APK in 4 KiB steps. RC4 exceeds the earlier 102,400-byte limit, which W5.7 replaced. A local sample on the same source (x86-64 container, OpenJDK 21, Robolectric `android-all` API 34 classpath, no d8) recorded P99 1.49 µs. All samples meet the 1 ms target and include host scheduling noise. Device PSS, CPU, battery and stability remain `NOT VERIFIED`.
+
 #### DoH and DoT
 
 Run `java -cp build/test_classes:build/classes DnsSecurityCacheW55Test` after `./build.sh`. The harness uses a local TLS peer, the same 24 synthetic queries and response TTLs, a fresh cache/connection per mode and an immediate repeat of the identical corpus for warm cache. A TLS handshake counter increments on completed server handshakes. P50/P95/P99 are elapsed client resolver/cache times. This is a loopback sample with JVM TLS and TCP behavior. The same harness on RC2 produced cold DoT/DoH P99 of 42.703/51.972 ms with the same handshake counts. A single loopback sample cannot establish a device latency or power regression.

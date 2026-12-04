@@ -1,9 +1,9 @@
-# W6 Pre-Release Security Audit & Device Acceptance Report (`2.0.0-rc3` candidate)
+# W6 Pre-Release Security Audit & Device Acceptance Report (`2.0.0-rc4` candidate)
 
 Tracking issues: [#3](https://github.com/waydefu/adshield-vpn/issues/3) (Roadmap), [#10](https://github.com/waydefu/adshield-vpn/issues/10) (W6 Gate).
 
 > **Release Gate Verdict: BLOCKED FOR `v2.0.0` GA (`NOT VERIFIED` real-device acceptance gates remain).**  
-> W5.5 ([#18](https://github.com/waydefu/adshield-vpn/issues/18)) and W5.6 ([#23](https://github.com/waydefu/adshield-vpn/issues/23)) plus the device gates below are prerequisites for GA. The W0–W5 results are historical.
+> W5.5 ([#18](https://github.com/waydefu/adshield-vpn/issues/18)), W5.6 ([#23](https://github.com/waydefu/adshield-vpn/issues/23)), W5.7 ([#25](https://github.com/waydefu/adshield-vpn/issues/25)), W5.8 ([#26](https://github.com/waydefu/adshield-vpn/issues/26)) and the device gates below are prerequisites for GA. The W0–W5 results are historical.
 
 ---
 
@@ -33,7 +33,7 @@ The following table records the W5 baseline. The W5.5 and W5.6 host results foll
 | Strict TLS / zero MITM / zero CA / fail-closed encrypted DNS | **PASS** | Zero `X509TrustManager`/`ALLOW_ALL`/custom `SSLContext`; `PrivacyUpstreamW5Test` verifies untrusted self-signed TLS cert rejection with `0` plaintext UDP fallback |
 | Zero tracked secrets / signing keys / APKs | **PASS** | `git ls-files` clean; `.gitignore` blocks `*.keystore`, `*.jks`, `*.apk` |
 | Minimal Manifest permissions | **PASS** | Only `INTERNET`, `ACCESS_NETWORK_STATE`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `POST_NOTIFICATIONS` |
-| Signed APK size budget (`<= 100 KB` / `102,400 B`) | **PASS** | `90,835 bytes` (`88.71 KiB` / `90.84 KB`) |
+| Signed APK size budget at W5 (`<= 100 KB` / `102,400 B`; superseded in W5.7 by ideal `120,000 B` / hard `153,600 B`) | **PASS** | `90,835 bytes` (`88.71 KiB` / `90.84 KB`) |
 | Rule matching latency (`P99 <= 1.0 ms`) | **PASS** | `P99 = 2.50 µs` (`0.0025 ms`, `n = 100,000`, 346 rules) |
 | All 6 JVM test suites (`DnsPacketTest`, `DnsCoreW4Test`, `BlocklistTest`, `StatsStoreTest`, `StatsChartTest`, `PrivacyUpstreamW5Test`) | **PASS** | Executed locally & on GitHub Actions `ubuntu-latest` |
 | Ruleset license & integrity clarity | **PASS** | MIT curated original ruleset (346 rules); manifest SHA-256 explicitly documented as HTTPS manifest integrity check (not independent detached signature) |
@@ -71,32 +71,43 @@ The local checks use Ponytail Full manually and a single-agent self-review. AGY 
 
 RC3 candidate notes cover cancelable DoT, ordered history persistence, session isolation, and GA release checks. App routing and runtime dependencies continue to follow [ARCHITECTURE.md](ARCHITECTURE.md). The 346 built-in rules are project-maintained under the repository MIT license. Manual HTTPS rule checks continue to validate integrity against the manifest digest. [Privacy and reporting](../SECURITY.md).
 
+### W5.7 host acceptance
+
+| Change | Evidence |
+| :--- | :--- |
+| Rule block execution rate: raw attempts and TUN writes, cancellation excluded, history `X` line, `—` without samples | [PR #27](https://github.com/waydefu/adshield-vpn/pull/27), `StatsStoreTest` (coordinator decisions, failures, cancel, pause, whitelist, CNAME, 8×2,000 concurrent deliveries, legacy and malformed history, write failure, clear), [STATS_MODEL.md §8](STATS_MODEL.md#8-rule-block-execution-rate-w57) |
+| APK budget: ideal 120,000 B, hard 153,600 B in CI, release and GA gate; #25 required for GA | `ReleaseGateTest.py` (120,000/120,001/153,600/153,601 B, on-disk APK at 153,600/153,601 B, open #25) |
+| `2.0.0-rc4` signed APK | 103,073 bytes, `+4,096` vs RC3; see [BENCHMARKS.md](BENCHMARKS.md) |
+
+Single-agent self-review with Ponytail Full followed manually; not an independent review. Host auto-loading of Ponytail is `NOT VERIFIED`.
+
 ## 3. Blocking Real-Device Acceptance Gates (`NOT VERIFIED`)
 
 The following Issue #10 acceptance items **cannot** be marked PASS without live device execution on POCO F8 Ultra (`25102PCBEG`, Android 16 / API 36) and multi-API testing:
 
 | Gate | Target | Status | Blocker / How to Verify |
 | :--- | :--- | :--- | :--- |
-| Install `2.0.0-rc3` APK on F8 Ultra | Clean install & start | **NOT VERIFIED** | Workstation `f8-redline` hook prohibits agent-run `adb install`; user installs manually via ADB port 5038 |
+| Install `2.0.0-rc4` APK on F8 Ultra | Clean install & start | **NOT VERIFIED** | Workstation `f8-redline` hook prohibits agent-run `adb install`; user installs manually via ADB port 5038 |
 | Same-signature in-place upgrade | Preserve rule lists and app scope on update | **NOT VERIFIED** | JVM fixture reads `v1.0.2` preference values. Confirm on device using a lower-code APK signed with the same key. |
 | F8 Ultra PSS memory | `<= 25 MB` | **NOT VERIFIED** | `adb -P 5038 -s <SERIAL> shell dumpsys meminfo com.waydefu.adshield \| grep "TOTAL PSS"` |
 | F8 Ultra idle avg CPU | `<= 0.1%` | **NOT VERIFIED** | Sample `/proc/$(pidof com.waydefu.adshield)/stat` over 300s screen-off idle window |
 | F8 Ultra 24h paired idle battery | `<= 0.5 pp` extra drain | **NOT VERIFIED** | Requires paired 24h ON vs OFF run recording battery uncertainty |
 | F8 Ultra 72h continuous stability | `>= 72h` no crash/drop | **NOT VERIFIED** | Requires 72h wall-clock run checking `dumpsys activity services` & `tun0` |
 | Real-world app matrix | HyperOS, Chrome, LINE, Dcard, 巴哈, 番茄小說, 鳴潮/原神/崩鐵/終末地 | **NOT VERIFIED** | Requires interactive ON/OFF testing for leaks, false positives, login/download/latency |
-| Functional device checks | Wi-Fi↔Cellular switch, manual rule update/rollback, DoT/DoH live query, Canvas stats render & rotation | **NOT VERIFIED** | Verify interactively on F8 Ultra after installing `2.0.0-rc3` |
+| Functional device checks | Wi-Fi↔Cellular switch, manual rule update/rollback, DoT/DoH live query, Canvas stats render & rotation | **NOT VERIFIED** | Verify interactively on F8 Ultra after installing `2.0.0-rc4` |
 | Live cancellation and stats lifecycle | Stop/restart, permission revoke, scope/rule changes on a stalled DoT upstream, clear/flush under DNS load | **NOT VERIFIED** | Check UI responsiveness, process restart and ANR logs. |
+| Rule block execution rate | Writes, attempts and failures match TUN outcomes in today/7d/30d views; label never reads as an ad blocking rate | **NOT VERIFIED** | Compare the home and stats lines after mixed blocked/allowed traffic, a stop during traffic, and a clear. |
 | DoH vs DoT | Same corpus and network under cold/warm cache, plus CPU/PSS and paired battery | **NOT VERIFIED** | Use the [benchmark procedure](BENCHMARKS.md#doh-and-dot). |
 | Android 8–16 compatibility matrix | API 26–36 | **NOT VERIFIED** | Only F8 Ultra (API 36) physically available locally |
 
 ## 4. GA Acceptance Record
 
-The current release workflow handles GA tag pushes and manual dispatch with the same check. Close #18, #23 and #10 with the `completed` reason only after their acceptance. The repository owner records the latest decision as a comment on #10. The first line is `adshield-ga-acceptance-v1` and the remainder is JSON. An explicit `FAIL` decision supersedes an earlier `PASS`. The device report is another #10 issue comment and includes the full tested candidate commit, APK SHA-256, and signing certificate SHA-256. Publish only from refs that contain the W5.6 workflow. Older refs carry their historical workflow definitions.
+The current release workflow handles GA tag pushes and manual dispatch with the same check. Close #18, #23, #25 and #10 with the `completed` reason only after their acceptance. The repository owner records the latest decision as a comment on #10. The first line is `adshield-ga-acceptance-v1` and the remainder is JSON. An explicit `FAIL` decision supersedes an earlier `PASS`. The device report is another #10 issue comment and includes the full tested candidate commit, APK SHA-256, and signing certificate SHA-256. The gate rejects a candidate or GA APK above 153,600 bytes. Publish only from refs that contain the W5.7 workflow. Older refs carry their historical workflow definitions.
 
 ```json
 {
   "status": "PASS",
-  "engineering": {"18": "<W5.5 merge SHA>", "23": "<W5.6 merge SHA>"},
+  "engineering": {"18": "<W5.5 merge SHA>", "23": "<W5.6 merge SHA>", "25": "<W5.7 merge SHA>"},
   "candidate": {
     "commit": "<tested RC SHA>", "apkSha256": "<tested RC APK SHA-256>",
     "certSha256": "<signing certificate SHA-256>", "apkBytes": 98977, "report": 12345,
