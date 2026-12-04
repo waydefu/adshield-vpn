@@ -103,14 +103,18 @@ javac -source 11 -target 11 \
     -d "$BUILD_DIR/classes" \
     $(find "$BUILD_DIR/gen" "$ROOT_DIR/src" -name '*.java')
 
-echo "[4/7] Running JVM unit tests (DnsPacketTest + BlocklistTest)..."
+echo "[4/7] Running JVM unit tests and rule match benchmark..."
 javac -source 11 -target 11 \
     -classpath "$BUILD_DIR/classes:$ANDROID_JAR" \
     -d "$BUILD_DIR/test_classes" \
     "$ROOT_DIR/test/DnsPacketTest.java" \
-    "$ROOT_DIR/test/BlocklistTest.java"
+    "$ROOT_DIR/test/BlocklistTest.java" \
+    "$ROOT_DIR/test/StatsStoreTest.java" \
+    "$ROOT_DIR/test/RuleMatchBenchmark.java"
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" DnsPacketTest
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" BlocklistTest "$ROOT_DIR/res/raw/blocklist.txt"
+java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" StatsStoreTest
+java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" RuleMatchBenchmark "$ROOT_DIR/res/raw/blocklist.txt"
 
 echo "[5/7] Converting bytecode to DEX with d8..."
 java -cp "$D8_JAR" com.android.tools.r8.D8 \

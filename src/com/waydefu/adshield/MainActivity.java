@@ -76,6 +76,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
     private TextView statBlockedValue;
     private TextView statAllowedValue;
     private TextView statRatioValue;
+    private TextView statMetaNote;
 
     private TextView privateDnsWarning;
     private Switch singleAppSwitch;
@@ -275,14 +276,20 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         pauseLp.gravity = Gravity.CENTER_HORIZONTAL;
         heroCard.addView(pauseActionBtn, pauseLp);
 
-        // 3. Stats Row (3 compact cards)
+        // 3. Stats Row (3 compact cards + outcome/granularity note)
         LinearLayout statsRow = new LinearLayout(this);
         statsRow.setOrientation(LinearLayout.HORIZONTAL);
-        root.addView(statsRow, lpMatchWrap(0, 0, 0, dp(14)));
+        root.addView(statsRow, lpMatchWrap(0, 0, 0, dp(6)));
 
-        statBlockedValue = addStatCard(statsRow, "已攔截", C_CORAL, dp(8));
-        statAllowedValue = addStatCard(statsRow, "已放行", C_TEXT_PRIMARY, dp(8));
-        statRatioValue = addStatCard(statsRow, "攔截率", C_EMERALD, 0);
+        statBlockedValue = addStatCard(statsRow, "DNS 攔截", C_CORAL, dp(8));
+        statAllowedValue = addStatCard(statsRow, "DNS 放行", C_TEXT_PRIMARY, dp(8));
+        statRatioValue = addStatCard(statsRow, "DNS 攔截比例", C_EMERALD, 0);
+
+        statMetaNote = new TextView(this);
+        statMetaNote.setTextColor(C_TEXT_MUTED);
+        statMetaNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        statMetaNote.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.addView(statMetaNote, lpMatchWrap(0, 0, 0, dp(14)));
 
         // 4. Scope & Rules Control Card
         LinearLayout ctrlCard = makeCard();
@@ -463,6 +470,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
 
     private void refreshUi() {
         VpnStateStore store = VpnStateStore.getInstance();
+        VpnStateStore.StatsSnapshot snap = store.getSnapshot();
         BlocklistEngine engine = BlocklistEngine.getInstance();
         boolean running = store.isRunning();
         boolean paused = store.isPaused();
@@ -488,8 +496,8 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             powerCircle.setBackground(circle(C_SLATE_BTN, C_CARD_BORDER, dp(1)));
             powerIcon.setColorFilter(C_TEXT_SECONDARY);
 
-            heroHeadline.setText("點擊開啟廣告攔截");
-            heroSubline.setText(singleApp ? "目前設定：僅攔截 " + targetPkg : "目前設定：全機 DNS 廣告攔截");
+            heroHeadline.setText("點擊開啟 DNS 防護");
+            heroSubline.setText(singleApp ? "目前設定：僅過濾 " + targetPkg : "目前設定：全機 DNS 查詢過濾");
             pauseActionBtn.setVisibility(View.GONE);
         } else if (paused) {
             long rem = store.getPauseRemainingSeconds();
@@ -501,10 +509,10 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             powerCircle.setBackground(circle(C_AMBER, 0x00000000, 0));
             powerIcon.setColorFilter(C_BG);
 
-            heroHeadline.setText("已暫停攔截（剩餘 " + rem + " 秒）");
-            heroSubline.setText("現在可正常觀看獎勵廣告，時間到自動恢復");
+            heroHeadline.setText("已暫停過濾（剩餘 " + rem + " 秒）");
+            heroSubline.setText("DNS 查詢暫時放行，時間到後自動恢復");
             pauseActionBtn.setVisibility(View.VISIBLE);
-            pauseActionBtn.setText("立即恢復攔截");
+            pauseActionBtn.setText("立即恢復過濾");
             pauseActionBtn.setTextColor(C_EMERALD);
             pauseActionBtn.setBackground(roundRect(C_EMERALD_DARK, C_EMERALD, dp(20), dp(1)));
         } else {
@@ -516,22 +524,24 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             powerCircle.setBackground(circle(C_EMERALD, 0x00000000, 0));
             powerIcon.setColorFilter(C_BG);
 
-            heroHeadline.setText(singleApp ? "單一 App 攔截中" : "全機廣告攔截中");
+            heroHeadline.setText(singleApp ? "單一 App DNS 過濾中" : "全機 DNS 過濾中");
             heroSubline.setText(singleApp
                     ? "目標套件：" + targetPkg + " · 其他 App 直連"
                     : "僅過濾 DNS 查詢 · 主流量直連不耗電");
             pauseActionBtn.setVisibility(View.VISIBLE);
-            pauseActionBtn.setText("暫停 60 秒（看獎勵廣告用）");
+            pauseActionBtn.setText("暫停 60 秒（臨時放行 DNS）");
             pauseActionBtn.setTextColor(C_TEXT_PRIMARY);
             pauseActionBtn.setBackground(roundRect(C_SLATE_BTN, C_CARD_BORDER, dp(20), dp(1)));
         }
 
-        // Stats
-        long blocked = store.getBlockedCount();
-        long allowed = store.getAllowedCount();
-        statBlockedValue.setText(String.valueOf(blocked));
-        statAllowedValue.setText(String.valueOf(allowed));
-        statRatioValue.setText(VpnStateStore.formatBlockRate(blocked, allowed));
+        // Stats (atomic snapshot, 1.5s burst-deduplicated events; failed & paused excluded from ratio denominator)
+        statBlockedValue.setText(String.valueOf(snap.blocked));
+        statAllowedValue.setText(String.valueOf(snap.allowed));
+        statRatioValue.setText(VpnStateStore.formatBlockRate(snap.blocked, snap.allowed));
+        statMetaNote.setText("失敗 " + snap.failed
+                + " · 暫停放行 " + snap.paused
+                + " · 原始封包 " + snap.getRawTotal()
+                + "（以 1.5 秒去重事件計，非廣告展示攔截率）");
 
         // Scope switch
         suppressSwitchCallback = true;
@@ -551,7 +561,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         styleChip(chipAllowed, currentFilter == LogFilter.ALLOWED);
 
         // Recent logs
-        renderLogs(store.getRecentQueriesSnapshot());
+        renderLogs(snap.recentQueries);
     }
 
     private void styleChip(TextView tv, boolean selected) {
@@ -568,33 +578,48 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         logContainer.removeAllViews();
         int shown = 0;
         for (VpnStateStore.QueryEntry e : entries) {
-            if (currentFilter == LogFilter.BLOCKED && !e.blocked) continue;
-            if (currentFilter == LogFilter.ALLOWED && e.blocked) continue;
+            if (currentFilter == LogFilter.BLOCKED && e.outcome != VpnStateStore.Outcome.BLOCKED) continue;
+            if (currentFilter == LogFilter.ALLOWED && e.outcome != VpnStateStore.Outcome.ALLOWED) continue;
             if (shown >= 50) break;
 
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(4), dp(9), dp(4), dp(9));
-            row.setOnClickListener(v -> showDomainActionDialog(e.domain, e.blocked));
+            row.setOnClickListener(v -> showDomainActionDialog(e.domain, e.isBlocked()));
 
             TextView badge = new TextView(this);
-            badge.setText(e.blocked ? "攔截" : "放行");
             badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
             badge.setTypeface(Typeface.DEFAULT_BOLD);
             badge.setPadding(dp(7), dp(3), dp(7), dp(3));
-            if (e.blocked) {
-                badge.setTextColor(C_CORAL);
-                badge.setBackground(roundRect(C_CORAL_BG, 0x00000000, dp(6), 0));
-            } else {
-                badge.setTextColor(C_EMERALD);
-                badge.setBackground(roundRect(C_EMERALD_DARK, 0x00000000, dp(6), 0));
+            switch (e.outcome) {
+                case BLOCKED:
+                    badge.setText("攔截");
+                    badge.setTextColor(C_CORAL);
+                    badge.setBackground(roundRect(C_CORAL_BG, 0x00000000, dp(6), 0));
+                    break;
+                case ALLOWED:
+                    badge.setText("放行");
+                    badge.setTextColor(C_EMERALD);
+                    badge.setBackground(roundRect(C_EMERALD_DARK, 0x00000000, dp(6), 0));
+                    break;
+                case PAUSED:
+                    badge.setText("暫停");
+                    badge.setTextColor(C_AMBER);
+                    badge.setBackground(roundRect(C_AMBER_BG, 0x00000000, dp(6), 0));
+                    break;
+                case FAILED:
+                default:
+                    badge.setText("失敗");
+                    badge.setTextColor(C_TEXT_SECONDARY);
+                    badge.setBackground(roundRect(C_SLATE_BTN, 0x00000000, dp(6), 0));
+                    break;
             }
             row.addView(badge, lpWrap(0, 0, dp(10), 0));
 
             TextView dom = new TextView(this);
             dom.setText(e.domain);
-            dom.setTextColor(e.blocked ? C_TEXT_PRIMARY : C_TEXT_SECONDARY);
+            dom.setTextColor(e.isBlocked() ? C_TEXT_PRIMARY : C_TEXT_SECONDARY);
             dom.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             dom.setTypeface(Typeface.MONOSPACE);
             dom.setSingleLine(true);
