@@ -211,7 +211,7 @@ echo "[7/7] Signing and verifying APK..."
 
 certs="$("$APKSIGNER" verify --verbose --print-certs "$BUILD_DIR/signed.apk")"
 printf '%s\n' "$certs"
-cert_sha="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<< "$certs")"
+cert_sha="$(sed -nE 's/^(Signer #1|V[0-9]+\.[0-9]+ Signer:) certificate SHA-256 digest: ([0-9a-f]{64})$/\2/p' <<< "$certs")"
 if [[ ! "$cert_sha" =~ ^[0-9a-f]{64}$ || ( -n "$EXPECTED_CERT_SHA256" && "$cert_sha" != "$EXPECTED_CERT_SHA256" ) ]]; then
     echo "ERROR: APK signing certificate SHA-256 is missing or unexpected." >&2
     exit 1
