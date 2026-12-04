@@ -11,7 +11,7 @@
 | 機械解鎖 | 轉子步進＋急停回彈、虹膜葉片錯峰閉合＋過衝、栓鎖撞入、鎖芯點亮；**只有系統確認 ACTIVE 才完成閉鎖**（§5、§6）。 |
 | 渲染 | GLES 3.0 + GLSL ES 3.00：SDF raymarch 實體層（寫入深度）+ 實例化緞帶網格（深度測試）+ 晶體折射 + 軟陰影/AO + GGX/Fresnel + HDR Bloom + DoF + ACES（§7）。純 Java、零第三方依賴、零 NDK。 |
 | 與 HaloFlux 的差距 | **立體感、遮擋、材質、機械動作明顯超過**；**畫面資訊密度與滿版構圖仍不及**（HUD 面板密度、光絲場覆蓋）。是否達「最低標準」由使用者裁決，代理不自評為合格（§9）。 |
-| APK 增量 | 見 §8；CI 實測數字由 `prototype` workflow 產出。 |
+| APK 增量 | 原型 APK 41,752 B；整合到 AdShield 估計 +22–32 KB（§8）。 |
 | 實機 | F8 Ultra 幀時間、120 Hz、GPU 記憶體、溫度、耗電：**NOT VERIFIED**（使用者手動安裝實測）。 |
 
 ## 1. 參考來源、版本與授權
@@ -124,10 +124,11 @@ Canvas2D 2.5D；不規則節拍 PATTERN 驅動；環的轉動是帶停頓的 eas
 | :--- | :--- | :--- |
 | Shader + 時間軸資產（原始） | 30,365 B | 本地 `aapt2` 封裝 |
 | Shader + 時間軸資產（APK 內壓縮） | 10,915 B | 本地 `aapt2` 封裝（scene.frag 21,164 → 7,155 B） |
-| 原型 APK / classes.dex | 見 PR 與 `prototype` workflow 摘要 | CI（本環境無 d8） |
+| 原型 APK（簽章） | **41,752 B**（40.77 KiB） | PR #28 `prototype-apk` CI（run 47312074298，commit `be85263`） |
+| 原型 classes.dex | 43,696 B（APK 內壓縮 23,154 B），含原型專用 UI/按鈕/後備畫面 | 同上 |
 | AdShield 目前 APK | 103,073 B（100.66 KiB） | W5.7 #25 CI |
 
-正式整合的增量估計 = 渲染核心 dex（CoreModel + MiniJson + CoreCamera + CoreRenderer；不含原型 UI/按鈕）＋ 壓縮資產約 10.9 KB。若 dex 增量約 10–15 KB，整合後約 124–129 KB：**超過理想 120,000 B、仍在硬上限 153,600 B 內**；超出理想值的部分會在階段 C 以實測回報，不自行提高上限、不自行降質。
+正式整合的增量估計 = 渲染核心 dex（CoreModel + MiniJson + CoreCamera + CoreRenderer；不含原型 UI/按鈕）＋ 壓縮資產約 10.9 KB。原型 dex 在 APK 內佔 23,154 B（含原型 UI，正式整合不帶），估計渲染核心 dex 壓縮後 11–21 KB，整合後約 125–135 KB：**超過理想 120,000 B、仍在硬上限 153,600 B 內**；超出理想值的部分會在階段 C 以實測回報，不自行提高上限、不自行降質。
 
 主機（SwiftShader 軟體 GL）的幀時間不代表手機 GPU，故不列為效能證據。
 
