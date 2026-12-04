@@ -71,6 +71,16 @@ The local checks use Ponytail Full manually and a single-agent self-review. AGY 
 
 RC3 candidate notes cover cancelable DoT, ordered history persistence, session isolation, and GA release checks. App routing and runtime dependencies continue to follow [ARCHITECTURE.md](ARCHITECTURE.md). The 346 built-in rules are project-maintained under the repository MIT license. Manual HTTPS rule checks continue to validate integrity against the manifest digest. [Privacy and reporting](../SECURITY.md).
 
+### W5.7 host acceptance
+
+| Change | Evidence |
+| :--- | :--- |
+| Rule block execution rate: raw attempts and TUN writes, cancellation excluded, history `X` line, `—` without samples | [PR #27](https://github.com/waydefu/adshield-vpn/pull/27), `StatsStoreTest` (coordinator decisions, failures, cancel, pause, whitelist, CNAME, 8×2,000 concurrent deliveries, legacy and malformed history, write failure, clear), [STATS_MODEL.md §8](STATS_MODEL.md#8-rule-block-execution-rate-w57) |
+| APK budget: ideal 120,000 B, hard 153,600 B in CI, release and GA gate; #25 required for GA | `ReleaseGateTest.py` (120,000/120,001/153,600/153,601 B, on-disk APK at 153,600/153,601 B, open #25) |
+| `2.0.0-rc4` signed APK | 103,073 bytes, `+4,096` vs RC3; see [BENCHMARKS.md](BENCHMARKS.md) |
+
+Single-agent self-review with Ponytail Full followed manually; not an independent review. Host auto-loading of Ponytail is `NOT VERIFIED`.
+
 ## 3. Blocking Real-Device Acceptance Gates (`NOT VERIFIED`)
 
 The following Issue #10 acceptance items **cannot** be marked PASS without live device execution on POCO F8 Ultra (`25102PCBEG`, Android 16 / API 36) and multi-API testing:
