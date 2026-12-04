@@ -20,5 +20,5 @@
 
 ## Ponytail Skill Status Record
 
-- **Host environment (Antigravity / AGY)**: Ponytail plugin hooks are NOT installed under `/root/.gemini/`; automatic host-hook activation is explicitly recorded as **NOT VERIFIED**.
+- **Host environment (Antigravity / AGY)**: Automatic Ponytail host-hook activation remains **NOT VERIFIED**.
 - **Manual adherence**: Authoritative Ponytail skill documents (`ponytail`, `ponytail-review`, `ponytail-audit`, `ponytail-gain`, `ponytail-debt`) located at `/root/.hermes/plugins/ponytail/skills/` were read and applied manually for minimal-diff design, diff self-review, and `shortcut:` debt discipline. Single-agent self-review is never presented as independent review.

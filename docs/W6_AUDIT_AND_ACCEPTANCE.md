@@ -20,6 +20,8 @@ Tracking issues: [#3](https://github.com/waydefu/adshield-vpn/issues/3) (Roadmap
 
 ## 2. Static Security & Architecture Redline Audit (Single-Agent Self-Review)
 
+The following table records the W5 baseline. The W5.5 host results follow the debt ledger.
+
 *Note: Performed by single main agent following Ponytail Audit / Review methodology — **not** an independent third-party review. Antigravity host-hook auto-activation of Ponytail remains `NOT VERIFIED`.*
 
 | Check | Result | Evidence |
@@ -50,7 +52,7 @@ Tracking issues: [#3](https://github.com/waydefu/adshield-vpn/issues/3) (Roadmap
 | DNS validation, protected transport, RFC 2308 cache and error outcomes | PR #19 (`4e608a3`), `DnsSecurityCacheW55Test` |
 | Rule/network epochs, scope, TUN cleanup and IPv6 parsing | PR #20 (`de9e46b`), `DnsRaceCompatW55Test` |
 | 256 KiB retained history, off-lock writes, clear-epoch protection and backup exclusions | PR #21 (`fec0e47`), `StatsStoreTest`, manifest backup rules |
-| Proportional charts, user data compatibility, signed APK identity | `StatsChartTest`, `LegacyPreferencesTest`, two verified builds with the same signing certificate and CI version comparison |
+| Proportional charts, user data compatibility, signed APK identity | [PR #22](https://github.com/waydefu/adshield-vpn/pull/22), `StatsChartTest`, `LegacyPreferencesTest`, two verified builds with the same signing certificate and CI version comparison |
 
 The local checks use Ponytail Full manually and a single-agent self-review. AGY hook activation and release execution with repository signing secrets remain `NOT VERIFIED`.
 
