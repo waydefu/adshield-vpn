@@ -8,8 +8,8 @@ Parent tracking issue: [#3](https://github.com/waydefu/adshield-vpn/issues/3).
 | W1 | [#5](https://github.com/waydefu/adshield-vpn/issues/5) | Curated rules with provider/category tags, manual HTTPS update, SHA-256 verification, atomic swap & rollback | Done (device tests NOT VERIFIED) | PR #12 (`5f996be`) |
 | W2 | [#6](https://github.com/waydefu/adshield-vpn/issues/6) | Lightweight stats core, provider/category attribution, bounded local daily/hourly persistence | Done (device tests NOT VERIFIED) | PR #13 (`4b2c297`) |
 | W3 | [#7](https://github.com/waydefu/adshield-vpn/issues/7) | Native Android Canvas/View stats dashboard (donut charts, Top-10, 1d/7d/30d trends, a11y) | Done (device tests NOT VERIFIED) | PR #14 (`d4e67b9`) |
-| W4 | [#8](https://github.com/waydefu/adshield-vpn/issues/8) | Bounded TTL DNS cache, TCP fallback audit/impl, CNAME chain filtering, IPv6/malformed packet hardening | In progress | `DnsCache`, CNAME, upstream TCP, RST, PR pending |
-| W5 | [#9](https://github.com/waydefu/adshield-vpn/issues/9) | Platform TLS DoH/DoT encrypted upstream (no silent plaintext fallback), multi-app exclude, import/export | Pending (depends on W4) | — |
+| W4 | [#8](https://github.com/waydefu/adshield-vpn/issues/8) | Bounded TTL DNS cache, TCP fallback audit/impl, CNAME chain filtering, IPv6/malformed packet hardening | Done (device tests NOT VERIFIED) | PR #15 (`7e75197`) |
+| W5 | [#9](https://github.com/waydefu/adshield-vpn/issues/9) | Platform TLS DoH/DoT encrypted upstream (no silent plaintext fallback), multi-app exclude, import/export | In progress | `UpstreamDnsResolver`, 3-mode scope, category/DoH toggles, PR pending |
 | W6 | [#10](https://github.com/waydefu/adshield-vpn/issues/10) | POCO F8 Ultra device acceptance, security audit, and v2.0 release gate | Pending (depends on W5) | — |
 
 ## Execution Rules

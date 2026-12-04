@@ -3,6 +3,8 @@ package com.waydefu.adshield;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
@@ -95,6 +97,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
     private Switch singleAppSwitch;
     private TextView modeSubtitle;
     private TextView rulesCountSubtitle;
+    private TextView privacySubtitle;
 
     private TextView chipAll;
     private TextView chipBlocked;
@@ -282,12 +285,13 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
 
         // Private DNS warning (shown only when Android Private DNS hostname overrides VPN DNS)
         privateDnsWarning = new TextView(this);
-        privateDnsWarning.setText("偵測到系統「私人 DNS」已開啟，可能會繞過本機 VPN 攔截。請到系統設定將私人 DNS 設為「關閉」。");
+        privateDnsWarning.setText("偵測到系統「私人 DNS」已開啟，會繞過本機 VPN 過濾。請在系統設定將私人 DNS 設為「關閉」（點此查看限制說明）。");
         privateDnsWarning.setTextColor(C_AMBER);
         privateDnsWarning.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         privateDnsWarning.setPadding(dp(14), dp(10), dp(14), dp(10));
         privateDnsWarning.setBackground(roundRect(C_AMBER_BG, C_AMBER, dp(12), dp(1)));
         privateDnsWarning.setVisibility(View.GONE);
+        privateDnsWarning.setOnClickListener(v -> showDnsBoundaryInfoDialog());
         root.addView(privateDnsWarning, lpMatchWrap(0, 0, 0, dp(14)));
 
         homeSection = new LinearLayout(this);
@@ -371,17 +375,17 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         ctrlCard.setPadding(dp(16), dp(14), dp(16), dp(14));
         homeSection.addView(ctrlCard, lpMatchWrap(0, 0, 0, dp(14)));
 
-        // Row 1: Single-App mode toggle (default OFF = block all system-wide)
+        // Row 1: App Scope control (System-wide / Exclude multi-app / Single-app only)
         LinearLayout scopeRow = new LinearLayout(this);
         scopeRow.setOrientation(LinearLayout.HORIZONTAL);
         scopeRow.setGravity(Gravity.CENTER_VERTICAL);
-        scopeRow.setOnClickListener(v -> promptTargetPackage());
+        scopeRow.setOnClickListener(v -> showScopeDialog());
         ctrlCard.addView(scopeRow, lpMatchWrap(0, 0, 0, dp(12)));
 
         LinearLayout scopeTextCol = new LinearLayout(this);
         scopeTextCol.setOrientation(LinearLayout.VERTICAL);
         TextView scopeTitle = new TextView(this);
-        scopeTitle.setText("僅攔截指定 App");
+        scopeTitle.setText("防護範圍（全機／排除／單 App）");
         scopeTitle.setTextColor(C_TEXT_PRIMARY);
         scopeTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         scopeTitle.setTypeface(Typeface.DEFAULT_BOLD);
@@ -421,14 +425,14 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         LinearLayout rulesRow = new LinearLayout(this);
         rulesRow.setOrientation(LinearLayout.HORIZONTAL);
         rulesRow.setGravity(Gravity.CENTER_VERTICAL);
-        rulesRow.setPadding(0, dp(12), 0, 0);
+        rulesRow.setPadding(0, dp(12), 0, dp(12));
         rulesRow.setOnClickListener(v -> showRulesManagerDialog());
         ctrlCard.addView(rulesRow, lpMatchWrap(0, 0, 0, 0));
 
         LinearLayout rulesTextCol = new LinearLayout(this);
         rulesTextCol.setOrientation(LinearLayout.VERTICAL);
         TextView rulesTitle = new TextView(this);
-        rulesTitle.setText("規則與自訂黑／白名單");
+        rulesTitle.setText("規則、分類與黑白名單");
         rulesTitle.setTextColor(C_TEXT_PRIMARY);
         rulesTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         rulesTitle.setTypeface(Typeface.DEFAULT_BOLD);
@@ -446,6 +450,41 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         manageTag.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         manageTag.setTypeface(Typeface.DEFAULT_BOLD);
         rulesRow.addView(manageTag);
+
+        // Divider 2
+        View divider2 = new View(this);
+        divider2.setBackgroundColor(C_CARD_BORDER);
+        ctrlCard.addView(divider2, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+
+        // Row 3: Upstream Encrypted DNS & Privacy
+        LinearLayout privRow = new LinearLayout(this);
+        privRow.setOrientation(LinearLayout.HORIZONTAL);
+        privRow.setGravity(Gravity.CENTER_VERTICAL);
+        privRow.setPadding(0, dp(12), 0, 0);
+        privRow.setOnClickListener(v -> showPrivacyUpstreamDialog());
+        ctrlCard.addView(privRow, lpMatchWrap(0, 0, 0, 0));
+
+        LinearLayout privTextCol = new LinearLayout(this);
+        privTextCol.setOrientation(LinearLayout.VERTICAL);
+        TextView privTitle = new TextView(this);
+        privTitle.setText("加密上游 DNS 與隱私設定");
+        privTitle.setTextColor(C_TEXT_PRIMARY);
+        privTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        privTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        privTextCol.addView(privTitle);
+
+        privacySubtitle = new TextView(this);
+        privacySubtitle.setTextColor(C_TEXT_SECONDARY);
+        privacySubtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        privTextCol.addView(privacySubtitle);
+        privRow.addView(privTextCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView privTag = new TextView(this);
+        privTag.setText("設定 ›");
+        privTag.setTextColor(C_EMERALD);
+        privTag.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        privTag.setTypeface(Typeface.DEFAULT_BOLD);
+        privRow.addView(privTag);
 
         // 5. Live DNS Log Card
         LinearLayout logCard = makeCard();
@@ -878,18 +917,26 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
                 + " · 原始封包 " + snap.getRawTotal()
                 + "（以 1.5 秒去重事件計，非廣告展示攔截率）");
 
-        // Scope switch
+        // Scope switch & subtitles
+        BlocklistEngine.ScopeMode scopeMode = engine.getScopeMode();
         suppressSwitchCallback = true;
         singleAppSwitch.setChecked(singleApp);
         suppressSwitchCallback = false;
-        modeSubtitle.setText(singleApp
-                ? "僅過濾 " + targetPkg + "（點此更改套件名）"
-                : "目前為全機攔截（點此可指定單一 App 套件名）");
+        if (scopeMode == BlocklistEngine.ScopeMode.ONLY) {
+            modeSubtitle.setText("僅過濾 " + targetPkg + "（變更範圍會自動重建 VPN）");
+        } else if (scopeMode == BlocklistEngine.ScopeMode.EXCLUDE) {
+            modeSubtitle.setText("全機排除 " + engine.getExcludedPackagesSnapshot().size() + " 個 App（點此編輯）");
+        } else {
+            modeSubtitle.setText("目前為全機 DNS 過濾（點此切換多 App 排除或單 App）");
+        }
 
         BlocklistEngine.RuleSnapshot snapRules = engine.getActiveSnapshot();
         String srcLabel = BlocklistEngine.SOURCE_MANUAL_UPDATE.equals(snapRules.source) ? "手動更新" : "內建";
         rulesCountSubtitle.setText(srcLabel + " " + snapRules.version + "（" + snapRules.size() + " 條）· 自訂黑 "
                 + engine.getUserBlacklistCount() + " · 白 " + engine.getUserWhitelistCount());
+
+        String dohTag = engine.isBlockKnownDoh() ? " · 已擋 DoH 繞道" : "";
+        privacySubtitle.setText(engine.getUpstreamMode().displayLabel + dohTag);
 
         // Filter Chips
         styleChip(chipAll, currentFilter == LogFilter.ALL);
@@ -1220,6 +1267,227 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
                         refreshUi();
                     }
                 })
+                .show();
+    }
+
+    private void showScopeDialog() {
+        BlocklistEngine engine = BlocklistEngine.getInstance();
+        String[] options = new String[]{
+                "全機 DNS 過濾（預設）",
+                "全機排除多個 App（" + engine.getExcludedPackagesSnapshot().size() + " 個）",
+                "僅過濾單一 App（" + (engine.getTargetPackage().isEmpty() ? "未指定" : engine.getTargetPackage()) + "）"
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("選擇防護範圍（變更會重建 VPN）")
+                .setItems(options, (d, which) -> {
+                    if (which == 0) {
+                        engine.setSingleAppTarget(this, false, engine.getTargetPackage());
+                        AdShieldVpnService.reconfigureIfRunning(this);
+                        refreshUi();
+                    } else if (which == 1) {
+                        promptExcludedPackages();
+                    } else if (which == 2) {
+                        promptTargetPackage();
+                    }
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void promptExcludedPackages() {
+        BlocklistEngine engine = BlocklistEngine.getInstance();
+        List<String> sorted = new ArrayList<>(engine.getExcludedPackagesSnapshot());
+        Collections.sort(sorted);
+        StringBuilder init = new StringBuilder();
+        for (int i = 0; i < sorted.size(); i++) {
+            if (i > 0) init.append('\n');
+            init.append(sorted.get(i));
+        }
+        EditText input = new EditText(this);
+        input.setHint("每行一個套件名，例如 com.bank.app");
+        input.setText(init.toString());
+        input.setTextColor(C_TEXT_PRIMARY);
+        input.setHintTextColor(C_TEXT_MUTED);
+        input.setSingleLine(false);
+        input.setMinLines(3);
+        input.setPadding(dp(20), dp(14), dp(20), dp(14));
+
+        new AlertDialog.Builder(this)
+                .setTitle("多 App 排除名單（全機過濾但略過這些 App）")
+                .setMessage("遵守 Android VpnService 規範：排除模式與「僅單一 App」互斥，套用後會重建 VPN。")
+                .setView(input)
+                .setPositiveButton("套用", (d, w) -> {
+                    java.util.Set<String> set = new java.util.HashSet<>();
+                    for (String line : input.getText().toString().split("[\\r\\n,]+")) {
+                        String p = line.trim();
+                        if (!p.isEmpty() && p.contains(".")) set.add(p);
+                    }
+                    engine.setExcludePackages(this, set);
+                    AdShieldVpnService.reconfigureIfRunning(this);
+                    refreshUi();
+                })
+                .setNeutralButton("清空回全機", (d, w) -> {
+                    engine.setExcludePackages(this, Collections.emptySet());
+                    AdShieldVpnService.reconfigureIfRunning(this);
+                    refreshUi();
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void showPrivacyUpstreamDialog() {
+        BlocklistEngine engine = BlocklistEngine.getInstance();
+        String[] opts = new String[]{
+                "上游 DNS 模式：" + engine.getUpstreamMode().displayLabel,
+                "規則分類開關（廣告／追蹤／分析／系統廣告）",
+                "阻擋常見 DoH 繞道網域：" + (engine.isBlockKnownDoh() ? "已開啟" : "已關閉"),
+                "匯出自訂黑白名單到剪貼簿",
+                "從文字匯入自訂黑白名單",
+                "匯出本機統計彙總摘要到剪貼簿（不含查詢明細）",
+                "DNS-only 防護邊界與隱私說明"
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("加密上游 DNS 與隱私設定")
+                .setItems(opts, (d, which) -> {
+                    switch (which) {
+                        case 0: showUpstreamModePicker(); break;
+                        case 1: showCategoryTogglesDialog(); break;
+                        case 2:
+                            engine.setBlockKnownDoh(this, !engine.isBlockKnownDoh());
+                            Toast.makeText(this, engine.isBlockKnownDoh()
+                                    ? "已開啟常見 DoH 繞道阻擋" : "已關閉 DoH 繞道阻擋", Toast.LENGTH_SHORT).show();
+                            refreshUi();
+                            break;
+                        case 3:
+                            copyToClipboard("AdShield Custom Rules", engine.exportUserListsText());
+                            Toast.makeText(this, "已複製自訂黑白名單到剪貼簿", Toast.LENGTH_SHORT).show();
+                            break;
+                        case 4: promptImportUserLists(); break;
+                        case 5: exportStatsSummaryToClipboard(); break;
+                        case 6: showDnsBoundaryInfoDialog(); break;
+                    }
+                })
+                .setNegativeButton("關閉", null)
+                .show();
+    }
+
+    private void showUpstreamModePicker() {
+        BlocklistEngine engine = BlocklistEngine.getInstance();
+        UpstreamDnsResolver.Mode[] modes = UpstreamDnsResolver.Mode.values();
+        String[] labels = new String[modes.length];
+        int checked = 0;
+        for (int i = 0; i < modes.length; i++) {
+            labels[i] = modes[i].displayLabel;
+            if (modes[i] == engine.getUpstreamMode()) checked = i;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("選擇上游 DNS（加密模式絕不默默回退明文）")
+                .setSingleChoiceItems(labels, checked, (d, which) -> {
+                    d.dismiss();
+                    UpstreamDnsResolver.Mode chosen = modes[which];
+                    if (chosen == UpstreamDnsResolver.Mode.CUSTOM_DOT) {
+                        promptCustomDot();
+                    } else {
+                        engine.setUpstreamConfig(this, chosen, engine.getCustomDotSpec());
+                        refreshUi();
+                    }
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void promptCustomDot() {
+        BlocklistEngine engine = BlocklistEngine.getInstance();
+        EditText input = new EditText(this);
+        input.setHint("格式：IP:Port#Hostname，例如 9.9.9.9:853#dns.quad9.net");
+        input.setText(engine.getCustomDotSpec());
+        input.setTextColor(C_TEXT_PRIMARY);
+        input.setHintTextColor(C_TEXT_MUTED);
+        input.setPadding(dp(20), dp(14), dp(20), dp(14));
+
+        new AlertDialog.Builder(this)
+                .setTitle("自訂 DoT 伺服器（嚴格 TLS 驗證）")
+                .setMessage("需填寫 IPv4 位址避免 VPN 啟動迴圈；憑證或主機名驗證失敗時直接回報失敗，不會退回明文。")
+                .setView(input)
+                .setPositiveButton("套用", (d, w) -> {
+                    String spec = input.getText().toString().trim();
+                    if (UpstreamDnsResolver.parseCustomDotSpec(spec) == null) {
+                        Toast.makeText(this, "格式無效，範例：9.9.9.9:853#dns.quad9.net", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    engine.setUpstreamConfig(this, UpstreamDnsResolver.Mode.CUSTOM_DOT, spec);
+                    refreshUi();
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void showCategoryTogglesDialog() {
+        BlocklistEngine engine = BlocklistEngine.getInstance();
+        String[] cats = new String[]{
+                BlocklistEngine.CAT_AD,
+                BlocklistEngine.CAT_TRACKER,
+                BlocklistEngine.CAT_ANALYTICS,
+                BlocklistEngine.CAT_SYSTEM_AD
+        };
+        String[] labels = new String[]{"廣告 (ad)", "追蹤 (tracker)", "分析 (analytics)", "系統廣告 (system_ad)"};
+        boolean[] states = new boolean[cats.length];
+        for (int i = 0; i < cats.length; i++) states[i] = engine.isCategoryEnabled(cats[i]);
+
+        new AlertDialog.Builder(this)
+                .setTitle("規則分類開關")
+                .setMultiChoiceItems(labels, states, (d, which, isChecked) ->
+                        engine.setCategoryEnabled(this, cats[which], isChecked))
+                .setPositiveButton("完成", (d, w) -> refreshUi())
+                .show();
+    }
+
+    private void promptImportUserLists() {
+        EditText input = new EditText(this);
+        input.setHint("每行格式：ALLOW example.com 或 BLOCK ads.example.com");
+        input.setTextColor(C_TEXT_PRIMARY);
+        input.setHintTextColor(C_TEXT_MUTED);
+        input.setSingleLine(false);
+        input.setMinLines(4);
+        input.setPadding(dp(20), dp(14), dp(20), dp(14));
+
+        new AlertDialog.Builder(this)
+                .setTitle("匯入自訂黑白名單")
+                .setView(input)
+                .setPositiveButton("匯入", (d, w) -> {
+                    int n = BlocklistEngine.getInstance().importUserListsText(this, input.getText().toString());
+                    Toast.makeText(this, "已匯入 " + n + " 條有效規則", Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void exportStatsSummaryToClipboard() {
+        StatsHistoryStore.WindowSummary s = VpnStateStore.getInstance().getWindowSummary(StatsHistoryStore.Range.LAST_30_DAYS);
+        String summary = "AdShield 30日統計摘要（不含完整查詢紀錄）\n"
+                + "DNS 攔截: " + s.blocked + "\n"
+                + "DNS 放行: " + s.allowed + "\n"
+                + "DNS 攔截比例: " + VpnStateStore.formatBlockRate(s.blocked, s.allowed) + "\n"
+                + "失敗: " + s.failed + " | 暫停放行: " + s.paused + " | 快取命中: " + s.cacheHits + "\n";
+        copyToClipboard("AdShield Stats Summary", summary);
+        Toast.makeText(this, "已複製 30 日統計彙總摘要到剪貼簿", Toast.LENGTH_SHORT).show();
+    }
+
+    private void copyToClipboard(String label, String text) {
+        ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (cm != null) {
+            cm.setPrimaryClip(ClipData.newPlainText(label, text));
+        }
+    }
+
+    private void showDnsBoundaryInfoDialog() {
+        new AlertDialog.Builder(this)
+                .setTitle("DNS-only 邊界與隱私保證")
+                .setMessage("1. 本 App 僅路由虛擬 DNS 位址，絕不接管非 DNS 流量、不進行 HTTPS MITM、不安裝 CA 憑證、不收集遙測。\n\n"
+                        + "2. 若系統「私人 DNS」設為指定主機名稱，系統會繞過本機 VPN 的 DNS 查詢，請將私人 DNS 設為關閉。\n\n"
+                        + "3. 固有限制：若 App 內建自有 DoH/DoT、直接連線 IP，或把廣告與正片放在同一網域（例如串流內插廣告），DNS 層無法分離攔截。")
+                .setPositiveButton("了解", null)
                 .show();
     }
 

@@ -18,17 +18,13 @@ import android.os.ParcelFileDescriptor;
 import android.service.quicksettings.TileService;
 import android.util.Log;
 
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.net.DatagramPacket;
 import java.net.DatagramSocket;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -58,9 +54,7 @@ public final class AdShieldVpnService extends VpnService {
     private static final String VIRTUAL_IPV6 = "fd00:1:fd00:1:fd00:1:fd00:1";
     private static final String VIRTUAL_DNS_V6 = "fd00:1:fd00:1:fd00:1:fd00:2";
 
-    private static final String[] UPSTREAM_DNS = new String[]{"1.1.1.1", "8.8.8.8"};
-    private static final int UPSTREAM_TIMEOUT_MS = 1800;
-    private static final int MAX_TCP_DNS_BYTES = 16 * 1024;
+    private static final int UPSTREAM_TIMEOUT_MS = 2200;
     private static final int MAX_INFLIGHT_COALESCE = 64;
 
     private static final String CHANNEL_ID = "adshield_vpn_channel";
@@ -121,11 +115,25 @@ public final class AdShieldVpnService extends VpnService {
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final DnsCache dnsCache = new DnsCache();
+    private final UpstreamDnsResolver upstreamResolver = new UpstreamDnsResolver(new UpstreamDnsResolver.SocketProtector() {
+        @Override
+        public boolean protectUdp(DatagramSocket socket) {
+            return protect(socket);
+        }
+
+        @Override
+        public boolean protectTcp(Socket socket) {
+            return protect(socket);
+        }
+    });
     private volatile VpnSession currentSession;
     private volatile boolean notifUpdateScheduled = false;
     private ConnectivityManager.NetworkCallback networkCallback;
 
-    private final Runnable rulesChangedListener = dnsCache::clear;
+    private final Runnable rulesChangedListener = () -> {
+        dnsCache.clear();
+        upstreamResolver.closeConnections();
+    };
 
     private final Runnable notifRefreshRunnable = () -> {
         notifUpdateScheduled = false;
@@ -274,10 +282,11 @@ public final class AdShieldVpnService extends VpnService {
         }
 
         BlocklistEngine engine = BlocklistEngine.getInstance();
-        boolean singleAppMode = engine.isSingleAppMode();
+        BlocklistEngine.ScopeMode scopeMode = engine.getScopeMode();
         String targetPkg = engine.getTargetPackage();
         boolean appliedSingleApp = false;
-        if (singleAppMode && !targetPkg.isEmpty()) {
+        // Strictly enforce Android VpnService.Builder allow/disallow mutual exclusivity.
+        if (scopeMode == BlocklistEngine.ScopeMode.ONLY && !targetPkg.isEmpty()) {
             try {
                 builder.addAllowedApplication(targetPkg);
                 appliedSingleApp = true;
@@ -289,6 +298,15 @@ public final class AdShieldVpnService extends VpnService {
             try {
                 builder.addDisallowedApplication(getPackageName());
             } catch (Exception ignored) {
+            }
+            if (scopeMode == BlocklistEngine.ScopeMode.EXCLUDE) {
+                Set<String> excluded = engine.getExcludedPackagesSnapshot();
+                for (String pkg : excluded) {
+                    try {
+                        builder.addDisallowedApplication(pkg);
+                    } catch (Exception ignored) {
+                    }
+                }
             }
         }
 
@@ -490,67 +508,8 @@ public final class AdShieldVpnService extends VpnService {
     }
 
     private byte[] forwardToUpstreamWithTcpFallback(byte[] dnsQuery) {
-        for (String server : UPSTREAM_DNS) {
-            byte[] udpResp = queryUpstreamUdp(server, dnsQuery);
-            if (udpResp != null && udpResp.length >= 12) {
-                if (DnsPacket.isTruncatedResponse(udpResp)) {
-                    byte[] tcpResp = queryUpstreamTcp(server, dnsQuery);
-                    if (tcpResp != null && tcpResp.length >= 12) {
-                        return tcpResp;
-                    }
-                }
-                return udpResp;
-            }
-        }
-        return null;
-    }
-
-    private byte[] queryUpstreamUdp(String server, byte[] dnsQuery) {
-        try (DatagramSocket socket = new DatagramSocket()) {
-            if (!protect(socket)) {
-                Log.w(TAG, "protect(DatagramSocket) returned false");
-            }
-            socket.setSoTimeout(UPSTREAM_TIMEOUT_MS);
-            InetAddress addr = InetAddress.getByName(server);
-            socket.send(new DatagramPacket(dnsQuery, dnsQuery.length, addr, DnsPacket.DNS_PORT));
-
-            byte[] recvBuf = new byte[4096];
-            DatagramPacket recvPkt = new DatagramPacket(recvBuf, recvBuf.length);
-            socket.receive(recvPkt);
-            byte[] result = new byte[recvPkt.getLength()];
-            System.arraycopy(recvBuf, 0, result, 0, recvPkt.getLength());
-            return result;
-        } catch (IOException ignored) {
-            return null;
-        }
-    }
-
-    /**
-     * RFC 1035 Section 4.2.2 upstream TCP fallback when UDP response has TC=1.
-     */
-    private byte[] queryUpstreamTcp(String server, byte[] dnsQuery) {
-        try (Socket socket = new Socket()) {
-            if (!protect(socket)) {
-                Log.w(TAG, "protect(Socket) returned false");
-            }
-            socket.connect(new InetSocketAddress(server, DnsPacket.DNS_PORT), UPSTREAM_TIMEOUT_MS);
-            socket.setSoTimeout(UPSTREAM_TIMEOUT_MS);
-            DataOutputStream out = new DataOutputStream(socket.getOutputStream());
-            out.writeShort(dnsQuery.length);
-            out.write(dnsQuery);
-            out.flush();
-
-            DataInputStream in = new DataInputStream(socket.getInputStream());
-            int respLen = in.readUnsignedShort();
-            if (respLen < 12 || respLen > MAX_TCP_DNS_BYTES) {
-                return null;
-            }
-            byte[] resp = new byte[respLen];
-            in.readFully(resp);
-            return resp;
-        } catch (IOException ignored) {
-            return null;
-        }
+        BlocklistEngine engine = BlocklistEngine.getInstance();
+        return upstreamResolver.resolve(engine.getUpstreamMode(), engine.getCustomDotSpec(), dnsQuery);
     }
 
     private void registerNetworkChangeCallback() {
@@ -562,11 +521,13 @@ public final class AdShieldVpnService extends VpnService {
                 @Override
                 public void onAvailable(Network network) {
                     dnsCache.clear();
+                    upstreamResolver.closeConnections();
                 }
 
                 @Override
                 public void onLost(Network network) {
                     dnsCache.clear();
+                    upstreamResolver.closeConnections();
                 }
             };
             cm.registerDefaultNetworkCallback(cb);
@@ -593,6 +554,7 @@ public final class AdShieldVpnService extends VpnService {
     private void stopVpnInternal(boolean clearForeground) {
         notifUpdateScheduled = false;
         dnsCache.clear();
+        upstreamResolver.closeConnections();
         BlocklistEngine.getInstance().removeRulesChangedListener(rulesChangedListener);
         unregisterNetworkChangeCallback();
         VpnStateStore.getInstance().removeListener(stateListener);
