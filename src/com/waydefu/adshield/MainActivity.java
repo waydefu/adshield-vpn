@@ -4,6 +4,7 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ClipData;
+import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -13,6 +14,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.PersistableBundle;
 import android.provider.Settings;
 import android.text.InputType;
 import android.text.TextUtils;
@@ -576,7 +578,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         rangeTodayChip = makeRangeChip("今日", StatsHistoryStore.Range.TODAY);
         range7dChip = makeRangeChip("近 7 日", StatsHistoryStore.Range.LAST_7_DAYS);
         range30dChip = makeRangeChip("近 30 日", StatsHistoryStore.Range.LAST_30_DAYS);
-        rangeAllChip = makeRangeChip("累計", StatsHistoryStore.Range.ALL_TIME);
+        rangeAllChip = makeRangeChip("全部保留", StatsHistoryStore.Range.ALL_TIME);
         rangeRow.addView(rangeTodayChip, lpWrap(0, 0, dp(8), 0));
         rangeRow.addView(range7dChip, lpWrap(0, 0, dp(8), 0));
         rangeRow.addView(range30dChip, lpWrap(0, 0, dp(8), 0));
@@ -990,7 +992,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
                 + " · 暫停放行 " + summary.paused
                 + " · 快取命中 " + summary.cacheHits
                 + " · 原始封包 " + summary.rawTotal
-                + "\n來源依匹配規則歸類，非發起 App 歸因，非廣告展示攔截率");
+                + "\n保留上限 30 日；來源依規則歸類，非發起 App 歸因，非廣告展示攔截率");
 
         // Provider Donut + Legend
         List<StatsChartMath.Slice> provSlices = StatsChartMath.buildSlices(summary.byProvider, 6, false);
@@ -1039,7 +1041,10 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         List<StatsHistoryStore.RankItem> items = (rankMode == RankMode.DOMAINS)
                 ? summary.topDomains
                 : (rankMode == RankMode.PROVIDERS ? summary.topProviders : summary.topRules);
-        renderRankList(items);
+        boolean isApprox = (rankMode == RankMode.DOMAINS)
+                ? summary.topDomainsApprox
+                : (rankMode == RankMode.PROVIDERS ? summary.topProvidersApprox : summary.topRulesApprox);
+        renderRankList(items, isApprox);
 
         // Logging switch + active filter banner + up to 150 recent queries
         suppressSwitchCallback = true;
@@ -1108,7 +1113,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         }
     }
 
-    private void renderRankList(List<StatsHistoryStore.RankItem> items) {
+    private void renderRankList(List<StatsHistoryStore.RankItem> items, boolean isApprox) {
         rankContainer.removeAllViews();
         if (items == null || items.isEmpty()) {
             TextView empty = new TextView(this);
@@ -1118,6 +1123,14 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             empty.setPadding(0, dp(10), 0, dp(10));
             rankContainer.addView(empty);
             return;
+        }
+        if (isApprox) {
+            TextView approxNote = new TextView(this);
+            approxNote.setText("* 部分低頻項目已依上限折疊為 Other，排行僅反映具名追蹤項目（近似）");
+            approxNote.setTextColor(C_AMBER);
+            approxNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+            approxNote.setPadding(dp(2), 0, dp(2), dp(6));
+            rankContainer.addView(approxNote);
         }
         int idx = 1;
         for (StatsHistoryStore.RankItem item : items) {
@@ -1492,7 +1505,13 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
     private void copyToClipboard(String label, String text) {
         ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
         if (cm != null) {
-            cm.setPrimaryClip(ClipData.newPlainText(label, text));
+            ClipData clip = ClipData.newPlainText(label, text);
+            if (Build.VERSION.SDK_INT >= 33) {
+                PersistableBundle extras = new PersistableBundle();
+                extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true);
+                clip.getDescription().setExtras(extras);
+            }
+            cm.setPrimaryClip(clip);
         }
     }
 

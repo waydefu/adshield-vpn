@@ -153,6 +153,93 @@ public final class StatsStoreTest {
             afterCorrupt.attachStorageDir(tmpDir);
             StatsHistoryStore.WindowSummary rc = afterCorrupt.buildSummary(StatsHistoryStore.Range.LAST_30_DAYS, latestTs, tzUtc);
             assertTrue(rc.blocked == s30.blocked, "malformed lines ignored without losing valid history");
+            assertTrue(s30.topProvidersApprox && s30.topDomainsApprox, "Other-folded window flags approx ranking");
+            for (StatsHistoryStore.RankItem ri : s30.topDomains) {
+                assertTrue(!StatsHistoryStore.BUCKET_OTHER.equals(ri.key), "Other bucket excluded from named Top-10");
+            }
+
+            // 3b. Over-256 KiB storage budget degradation MUST still persist within <= 256 KiB and keep reconciliation
+            File bigDir = Files.createTempDirectory("adshield-w55-big").toFile();
+            try {
+                StatsHistoryStore big = new StatsHistoryStore();
+                big.attachStorageDir(bigDir);
+                String longDom = "a".repeat(200) + ".example.com";
+                String longProv = "P".repeat(160);
+                String longRule = "R".repeat(160);
+                long expectedBlocked = 0L;
+                for (int d = 0; d < 30; d++) {
+                    long ts = dayBase + d * oneDayMs;
+                    for (int i = 0; i < 64; i++) {
+                        big.recordRaw(ts, VpnStateStore.Outcome.BLOCKED, false, tzUtc);
+                        big.recordDedupEvent(ts, VpnStateStore.Outcome.BLOCKED,
+                                i + "." + longDom, i + "_" + longRule, i + "_" + longProv, "ad", tzUtc);
+                        expectedBlocked++;
+                    }
+                }
+                assertTrue(big.saveToDisk(), "over-256 KiB dataset degrades gracefully instead of permanently failing");
+                File savedFile = new File(bigDir, "stats_history.txt");
+                assertTrue(savedFile.isFile() && savedFile.length() <= StatsHistoryStore.MAX_STORAGE_BYTES,
+                        "persisted file strictly <= 256 KiB, got " + savedFile.length());
+                StatsHistoryStore bigReload = new StatsHistoryStore();
+                bigReload.attachStorageDir(bigDir);
+                StatsHistoryStore.WindowSummary bigSum = bigReload.buildSummary(
+                        StatsHistoryStore.Range.ALL_TIME, dayBase + 29 * oneDayMs, tzUtc);
+                assertTrue(bigSum.blocked == expectedBlocked, "degraded reload keeps exact total blocked");
+                assertTrue(sumValues(bigSum.byCategory) == bigSum.blocked
+                        && sumValues(bigSum.byProvider) == bigSum.blocked,
+                        "degraded reload preserves exact category & provider reconciliation");
+                assertTrue(bigSum.topDomainsApprox, "degraded reload flags approximate Top-10");
+            } finally {
+                deleteRecursive(bigDir);
+            }
+
+            // 3c. Atomic write failure MUST keep old file intact & retain dirty state until retry succeeds
+            File failDir = Files.createTempDirectory("adshield-w55-fail").toFile();
+            try {
+                StatsHistoryStore fs = new StatsHistoryStore();
+                fs.attachStorageDir(failDir);
+                fs.recordDedupEvent(dayBase, VpnStateStore.Outcome.BLOCKED, "keep.old.test", "r1", "VendorOld", "ad", tzUtc);
+                assertTrue(fs.saveToDisk(), "initial valid save succeeded");
+                assertTrue(!fs.isDirty(), "dirty cleared after save");
+
+                // Simulate failure where target parent cannot create tmp file (use a file as parent via separate snapshot)
+                File existingFile = new File(failDir, "stats_history.txt");
+                long oldLen = existingFile.length();
+                fs.recordDedupEvent(dayBase + 2000L, VpnStateStore.Outcome.BLOCKED, "new.test", "r2", "VendorNew", "ad", tzUtc);
+                assertTrue(fs.isDirty(), "dirty set after mutation");
+
+                // Point a non-empty directory at stats_history.txt.tmp so FileOutputStream(tmp) fails even as root!
+                File tmpBlocker = new File(failDir, "stats_history.txt.tmp");
+                assertTrue(tmpBlocker.mkdir(), "created directory blocker at .tmp");
+                File innerMarker = new File(tmpBlocker, "keep");
+                assertTrue(innerMarker.createNewFile(), "created inner marker");
+                assertTrue(!fs.saveToDisk(), "saveToDisk returns false on tmp write failure");
+                assertTrue(fs.isDirty(), "dirty MUST remain true after failed write for retry");
+                assertTrue(existingFile.isFile() && existingFile.length() == oldLen,
+                        "existing file MUST NOT be deleted or corrupted on write failure");
+                assertTrue(innerMarker.delete() && tmpBlocker.delete(), "removed directory blocker");
+                assertTrue(fs.saveToDisk(), "retry save succeeds once failure clears");
+                assertTrue(!fs.isDirty(), "dirty cleared after retry success");
+            } finally {
+                deleteRecursive(failDir);
+            }
+
+            // 3d. Clear race: stale snapshot captured before clear() MUST NOT resurrect deleted disk file
+            File raceDir = Files.createTempDirectory("adshield-w55-clearrace").toFile();
+            try {
+                StatsHistoryStore rs = new StatsHistoryStore();
+                rs.attachStorageDir(raceDir);
+                rs.recordDedupEvent(dayBase, VpnStateStore.Outcome.BLOCKED, "ghost.ad.test", "r1", "Ghost", "ad", tzUtc);
+                StatsHistoryStore.PersistedSnapshot staleSnap = rs.captureSnapshotForDisk();
+                assertTrue(staleSnap != null, "captured pre-clear snapshot");
+                rs.clear();
+                boolean resurrected = StatsHistoryStore.writeSnapshotToDisk(staleSnap, rs::getClearEpoch);
+                assertTrue(!resurrected, "stale snapshot aborted after clear()");
+                assertTrue(!new File(raceDir, "stats_history.txt").exists(),
+                        "cleared file MUST NOT be resurrected by stale background write");
+            } finally {
+                deleteRecursive(raceDir);
+            }
         } finally {
             deleteRecursive(tmpDir);
         }
@@ -216,12 +303,62 @@ public final class StatsStoreTest {
         assertTrue(latch.await(15, TimeUnit.SECONDS), "concurrency stress finished in time");
         pool.shutdownNow();
 
+        // 5b. Concurrent VpnStateStore flushHistoryNow() + clearLogs() against real disk dir
+        File concDir = Files.createTempDirectory("adshield-w55-concflush").toFile();
+        try {
+            store.attachStorageDirForTest(concDir);
+            store.clearLogs();
+            ExecutorService fpool = Executors.newFixedThreadPool(4);
+            CountDownLatch flatch = new CountDownLatch(4);
+            for (int t = 0; t < 2; t++) {
+                final int tid = t;
+                fpool.execute(() -> {
+                    try {
+                        for (int i = 0; i < 120; i++) {
+                            store.recordQuery("flush-" + tid + "-" + i + ".ad.test",
+                                    VpnStateStore.Outcome.BLOCKED, mAdmob, false, dayBase + i * 2000L, tzUtc);
+                        }
+                    } finally {
+                        flatch.countDown();
+                    }
+                });
+            }
+            fpool.execute(() -> {
+                try {
+                    for (int i = 0; i < 30; i++) {
+                        store.flushHistoryNow();
+                    }
+                } finally {
+                    flatch.countDown();
+                }
+            });
+            fpool.execute(() -> {
+                try {
+                    for (int i = 0; i < 20; i++) {
+                        store.clearLogs();
+                        Thread.yield();
+                    }
+                } finally {
+                    flatch.countDown();
+                }
+            });
+            assertTrue(flatch.await(15, TimeUnit.SECONDS), "concurrent flush/clear finished cleanly");
+            fpool.shutdownNow();
+            store.clearLogs();
+            store.flushHistoryNow();
+            assertTrue(!new File(concDir, "stats_history.txt").exists(),
+                    "final clearLogs leaves zero history file on disk");
+            assertTrue(!store.isHistoryDirty(), "clean state after clearLogs");
+        } finally {
+            deleteRecursive(concDir);
+        }
+
         store.clearLogs();
         VpnStateStore.StatsSnapshot zero = store.getSnapshot();
         assertTrue(zero.getRawTotal() == 0 && zero.getDedupTotal() == 0 && zero.recentQueries.isEmpty(),
                 "clearLogs leaves atomic zero state");
 
-        System.out.println("ALL_STATS_STORE_TESTS_PASS (W0+W2 reconciliation, persistence, rollover & concurrency)");
+        System.out.println("ALL_STATS_STORE_TESTS_PASS (W0+W2+W5.5 reconciliation, off-lock persistence, degradation, rollover & concurrency)");
     }
 
     private static void deleteRecursive(File f) {
