@@ -88,6 +88,28 @@
 Both builds used ARM64 Ubuntu PRoot, OpenJDK 21, and Android platform 34. The APK meets the 100 KB project target and the 102,400-byte CI limit. The P99 target is 1,000 µs. The individual timing samples vary with host scheduling. F8 Ultra memory, idle CPU, battery, and stability remain `NOT VERIFIED`.
 
 
+### W5.6 Host Regression (`2.0.0-rc3` candidate)
+
+| Metric | RC2 baseline (`da14113`) | RC3 host candidate |
+| :--- | ---: | ---: |
+| Signed APK | 98,977 bytes (98.98 KB / 96.66 KiB) | 98,977 bytes (98.98 KB / 96.66 KiB) |
+| Rule match P99 (`n=100,000`, 346 rules) | 2.03 µs | 0.78 µs |
+
+ARM64 Ubuntu PRoot, OpenJDK 21, API 34, d8 36.0.0. Both samples meet the 1 ms target. An alternating RC2/RC3/RC2/RC3 run with the same 346 rules recorded P99 values of 1.98/1.88/1.88/1.72 µs. Individual latency samples include host scheduling noise. The project and CI size limits remain 100,000 bytes and 102,400 bytes, respectively. Final merged-source measurements are linked from [#23](https://github.com/waydefu/adshield-vpn/issues/23).
+
+#### DoH and DoT
+
+Run `java -cp build/test_classes:build/classes DnsSecurityCacheW55Test` after `./build.sh`. The harness uses a local TLS peer, the same 24 synthetic queries and response TTLs, a fresh cache/connection per mode and an immediate repeat of the identical corpus for warm cache. A TLS handshake counter increments on completed server handshakes. P50/P95/P99 are elapsed client resolver/cache times. This is a loopback sample with JVM TLS and TCP behavior. The same harness on RC2 produced cold DoT/DoH P99 of 42.703/51.972 ms with the same handshake counts. A single loopback sample cannot establish a device latency or power regression.
+
+| Mode | Cache | TLS handshakes | P50 / P95 / P99 (ms) |
+| :--- | :--- | ---: | ---: |
+| DoT | Cold | 1 | 40.024 / 41.566 / 43.921 |
+| DoH | Cold | 24 | 12.589 / 51.863 / 52.505 |
+| DoT | Warm | 0 | 0.004 / 0.005 / 0.013 |
+| DoH | Warm | 0 | 0.004 / 0.006 / 0.007 |
+
+For the F8 Ultra comparison, use the same provider, fixed controlled query corpus, route and network conditions for both modes. Alternate DoT and DoH run order. Start each cold run with fresh app DNS cache and transport state and immediately repeat the corpus for warm cache. Capture elapsed query time and handshake counts using a controlled upstream or endpoint instrumentation where available. Record sample size, P50/P95/P99, lookup failures, median and peak PSS, and app CPU deltas for the same intervals. Pair repeated 24-hour idle runs under the same conditions, with VPN-off controls and battery uncertainty as above. Report unavailable observations as `NOT VERIFIED`. Device latency, CPU, PSS, and power for both modes remain `NOT VERIFIED`. Revisit HTTP connection reuse if paired device results exceed the resource budget and a secure bounded implementation fits the APK target.
+
 ## 3. W0 Rule Inventory (Handoff to W1 #5)
 
 Existing `res/raw/blocklist.txt` contains **289** unique valid domains across 6 sections:

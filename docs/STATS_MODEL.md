@@ -1,6 +1,6 @@
 # AdShield Statistics Model & Accounting Contract
 
-Applies from W0 ([#4](https://github.com/waydefu/adshield-vpn/issues/4)) through W5.5 ([#18](https://github.com/waydefu/adshield-vpn/issues/18)).
+Applies from W0 ([#4](https://github.com/waydefu/adshield-vpn/issues/4)) through W5.6 ([#23](https://github.com/waydefu/adshield-vpn/issues/23)).
 
 ## 1. Mutually Exclusive Outcomes
 
@@ -46,3 +46,7 @@ $$\text{DNS Block Ratio} = \begin{cases} 0\% & \text{if } \text{blocked} + \text
 - The history keeps up to 30 days and 256 KiB; **全部保留（30日）** selects this retention window. The recent in-memory list holds up to 150 events.
 - Persistence folds high-cardinality details into `Other` within the size cap. Rankings affected by folding are marked approximate. Disk writes use an off-lock snapshot and an atomic replacement. A clear epoch prevents a prior snapshot from restoring cleared history.
 - Donut sweeps follow the recorded counts. Legend and accessibility labels show `<0.1%` for a positive share below `0.1%`. When slices are narrow, the gap shrinks and touch selection uses the visible sweep; a legend entry can select a slice that is too thin to tap. Provider `Other` is an aggregate and has no provider filter.
+
+## 7. Ordered History Writes (W5.6)
+
+The existing single worker processes lifecycle flush and clear requests. Disk ownership is acquired before capturing a snapshot. Capture and result accounting hold the state lock briefly. Serialization, sync, replacement, and deletion run without that lock. Clear advances the epoch at the time of the request. The worker removes an empty history or atomically replaces it with post-clear data. A failed commit keeps the current state dirty for bounded retry. In-memory changes appear immediately. Persistence is confirmed when the worker commits, so abrupt process loss before that commit remains a device check.

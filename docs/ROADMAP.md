@@ -11,7 +11,8 @@ Parent tracking issue: [#3](https://github.com/waydefu/adshield-vpn/issues/3).
 | W4 | [#8](https://github.com/waydefu/adshield-vpn/issues/8) | Bounded TTL DNS cache, TCP fallback audit/impl, CNAME chain filtering, IPv6/malformed packet hardening | Done (device tests NOT VERIFIED) | PR #15 (`7e75197`) |
 | W5 | [#9](https://github.com/waydefu/adshield-vpn/issues/9) | Platform TLS DoH/DoT encrypted upstream (no silent plaintext fallback), multi-app exclude, import/export | Done (device tests NOT VERIFIED) | PR #16 (`4e298be`) |
 | W5.5 | [#18](https://github.com/waydefu/adshield-vpn/issues/18) | DNS security/cache, rules and network switch races, local stats/privacy, chart accuracy, APK signing and upgrade | Source and host acceptance in #18. W5.5 blocks GA until that issue is closed. | PRs [#19](https://github.com/waydefu/adshield-vpn/pull/19), [#20](https://github.com/waydefu/adshield-vpn/pull/20), [#21](https://github.com/waydefu/adshield-vpn/pull/21) and [#22](https://github.com/waydefu/adshield-vpn/pull/22) (`2.0.0-rc2`) |
-| W6 | [#10](https://github.com/waydefu/adshield-vpn/issues/10) | POCO F8 Ultra device acceptance, security audit, and v2.0 release gate | GA blocked on W5.5 closure and required device acceptance (`2.0.0-rc2` candidate) | `docs/W6_AUDIT_AND_ACCEPTANCE.md` |
+| W5.6 | [#23](https://github.com/waydefu/adshield-vpn/issues/23) | DoT cancellation, ordered history writes, VPN session isolation, DoH/DoT evidence and GA gating | RC3 source and host acceptance tracked in #23 | `docs/W6_AUDIT_AND_ACCEPTANCE.md`, `docs/BENCHMARKS.md` |
+| W6 | [#10](https://github.com/waydefu/adshield-vpn/issues/10) | POCO F8 Ultra device acceptance, security audit, and v2.0 release gate | GA blocked on W5.6 and required device acceptance (`2.0.0-rc3` candidate) | `docs/W6_AUDIT_AND_ACCEPTANCE.md` |
 
 ## Execution Rules
 

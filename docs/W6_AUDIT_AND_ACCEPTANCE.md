@@ -1,9 +1,9 @@
-# W6 Pre-Release Security Audit & Device Acceptance Report (`2.0.0-rc2` candidate)
+# W6 Pre-Release Security Audit & Device Acceptance Report (`2.0.0-rc3` candidate)
 
 Tracking issues: [#3](https://github.com/waydefu/adshield-vpn/issues/3) (Roadmap), [#10](https://github.com/waydefu/adshield-vpn/issues/10) (W6 Gate).
 
 > **Release Gate Verdict: BLOCKED FOR `v2.0.0` GA (`NOT VERIFIED` real-device acceptance gates remain).**  
-> W5.5 ([#18](https://github.com/waydefu/adshield-vpn/issues/18)) and the device gates below are prerequisites for GA. The W0–W5 results are historical.
+> W5.5 ([#18](https://github.com/waydefu/adshield-vpn/issues/18)) and W5.6 ([#23](https://github.com/waydefu/adshield-vpn/issues/23)) plus the device gates below are prerequisites for GA. The W0–W5 results are historical.
 
 ---
 
@@ -20,7 +20,7 @@ Tracking issues: [#3](https://github.com/waydefu/adshield-vpn/issues/3) (Roadmap
 
 ## 2. Static Security & Architecture Redline Audit (Single-Agent Self-Review)
 
-The following table records the W5 baseline. The W5.5 host results follow the debt ledger.
+The following table records the W5 baseline. The W5.5 and W5.6 host results follow the debt ledger.
 
 *Note: Performed by single main agent following Ponytail Audit / Review methodology — **not** an independent third-party review. Antigravity host-hook auto-activation of Ponytail remains `NOT VERIFIED`.*
 
@@ -38,10 +38,12 @@ The following table records the W5 baseline. The W5.5 host results follow the de
 | All 6 JVM test suites (`DnsPacketTest`, `DnsCoreW4Test`, `BlocklistTest`, `StatsStoreTest`, `StatsChartTest`, `PrivacyUpstreamW5Test`) | **PASS** | Executed locally & on GitHub Actions `ubuntu-latest` |
 | Ruleset license & integrity clarity | **PASS** | MIT curated original ruleset (346 rules); manifest SHA-256 explicitly documented as HTTPS manifest integrity check (not independent detached signature) |
 
-### Ponytail Shortcut Debt Ledger (`2 markers, 0 with no trigger`)
+### Ponytail Shortcut Debt Ledger (`3 markers, 0 with no trigger`)
 
-1. `src/com/waydefu/adshield/AdShieldVpnService.java:369` — inbound TUN TCP-53 returns `RST+ACK` instead of embedding a userspace TCP stack. Ceiling: UDP-53 inbound + protected TCP-53 upstream fallback. Upgrade trigger: if client Do53-TCP becomes mandatory.
-2. `src/com/waydefu/adshield/RuleUpdateManager.java:435` — flat JSON parser for `manifest.json`. Ceiling: flat string/int fields only. Upgrade trigger: if manifest schema introduces nested objects/arrays.
+1. `src/com/waydefu/adshield/AdShieldVpnService.runTunReadLoop` — inbound TUN TCP-53 returns `RST+ACK` instead of embedding a userspace TCP stack. Ceiling: UDP-53 inbound + protected TCP-53 upstream fallback. Upgrade trigger: if client Do53-TCP becomes mandatory.
+2. `src/com/waydefu/adshield/RuleUpdateManager.java` — flat JSON parser for `manifest.json`. Ceiling: flat string/int fields only. Upgrade trigger: if manifest schema introduces nested objects/arrays.
+
+3. `UpstreamDnsResolver.queryDoh` keeps one HTTP/1.1 TLS connection per cache miss. Revisit after paired device measurements breach the resource budget and a bounded implementation fits the APK target.
 
 ---
 
@@ -57,18 +59,58 @@ The following table records the W5 baseline. The W5.5 host results follow the de
 The local checks use Ponytail Full manually and a single-agent self-review. AGY hook activation and release execution with repository signing secrets remain `NOT VERIFIED`.
 
 
+### W5.6 host acceptance
+
+| Finding | Baseline | RC3 evidence |
+| :--- | :--- | :--- |
+| DoT cancel during blocked I/O | Cancellation waited for the framing lock held by a blocked caller. | TLS handshake and response-read loopback cancellation, queued request rejection, protected framing and fresh-generation reuse. |
+| History commits and clear | Disk regressed to the earlier snapshot with dirty false. A delayed clear deleted newly persisted data. | Coordinated writers reload the latest history. Clear returns while disk is held, preserves post-clear data, and retries a failed disk clear. |
+| Session side effects | Source wrote global state on the reader before checking ownership. | Callback queue tests deliver old failure/revoke events after restart and scope replacement. Actual Android revoke ordering remains a device check. |
+| DoH transport cost | One TLS connection per cache miss in source. | Loopback handshake and latency comparison in [BENCHMARKS.md](BENCHMARKS.md). Device resource cost remains `NOT VERIFIED`. |
+| GA release gate | Release workflow checked keys without W5.6/W6 acceptance. | `ReleaseGateTest.py` covers accepted and rejected fixtures, including issue state, evidence, source, CI, certificate, size and payload. |
+
+RC3 candidate notes cover cancelable DoT, ordered history persistence, session isolation, and GA release checks. App routing and runtime dependencies continue to follow [ARCHITECTURE.md](ARCHITECTURE.md). The 346 built-in rules are project-maintained under the repository MIT license. Manual HTTPS rule checks continue to validate integrity against the manifest digest. [Privacy and reporting](../SECURITY.md).
+
 ## 3. Blocking Real-Device Acceptance Gates (`NOT VERIFIED`)
 
 The following Issue #10 acceptance items **cannot** be marked PASS without live device execution on POCO F8 Ultra (`25102PCBEG`, Android 16 / API 36) and multi-API testing:
 
 | Gate | Target | Status | Blocker / How to Verify |
 | :--- | :--- | :--- | :--- |
-| Install `2.0.0-rc2` APK on F8 Ultra | Clean install & start | **NOT VERIFIED** | Workstation `f8-redline` hook prohibits agent-run `adb install`; user installs manually via ADB port 5038 |
+| Install `2.0.0-rc3` APK on F8 Ultra | Clean install & start | **NOT VERIFIED** | Workstation `f8-redline` hook prohibits agent-run `adb install`; user installs manually via ADB port 5038 |
 | Same-signature in-place upgrade | Preserve rule lists and app scope on update | **NOT VERIFIED** | JVM fixture reads `v1.0.2` preference values. Confirm on device using a lower-code APK signed with the same key. |
 | F8 Ultra PSS memory | `<= 25 MB` | **NOT VERIFIED** | `adb -P 5038 -s <SERIAL> shell dumpsys meminfo com.waydefu.adshield \| grep "TOTAL PSS"` |
 | F8 Ultra idle avg CPU | `<= 0.1%` | **NOT VERIFIED** | Sample `/proc/$(pidof com.waydefu.adshield)/stat` over 300s screen-off idle window |
 | F8 Ultra 24h paired idle battery | `<= 0.5 pp` extra drain | **NOT VERIFIED** | Requires paired 24h ON vs OFF run recording battery uncertainty |
 | F8 Ultra 72h continuous stability | `>= 72h` no crash/drop | **NOT VERIFIED** | Requires 72h wall-clock run checking `dumpsys activity services` & `tun0` |
 | Real-world app matrix | HyperOS, Chrome, LINE, Dcard, 巴哈, 番茄小說, 鳴潮/原神/崩鐵/終末地 | **NOT VERIFIED** | Requires interactive ON/OFF testing for leaks, false positives, login/download/latency |
-| Functional device checks | Wi-Fi↔Cellular switch, manual rule update/rollback, DoT/DoH live query, Canvas stats render & rotation | **NOT VERIFIED** | Verify interactively on F8 Ultra after installing `2.0.0-rc2` |
+| Functional device checks | Wi-Fi↔Cellular switch, manual rule update/rollback, DoT/DoH live query, Canvas stats render & rotation | **NOT VERIFIED** | Verify interactively on F8 Ultra after installing `2.0.0-rc3` |
+| Live cancellation and stats lifecycle | Stop/restart, permission revoke, scope/rule changes on a stalled DoT upstream, clear/flush under DNS load | **NOT VERIFIED** | Check UI responsiveness, process restart and ANR logs. |
+| DoH vs DoT | Same corpus and network under cold/warm cache, plus CPU/PSS and paired battery | **NOT VERIFIED** | Use the [benchmark procedure](BENCHMARKS.md#doh-and-dot). |
 | Android 8–16 compatibility matrix | API 26–36 | **NOT VERIFIED** | Only F8 Ultra (API 36) physically available locally |
+
+## 4. GA Acceptance Record
+
+The current release workflow handles GA tag pushes and manual dispatch with the same check. Close #18, #23 and #10 with the `completed` reason only after their acceptance. The repository owner records the latest decision as a comment on #10. The first line is `adshield-ga-acceptance-v1` and the remainder is JSON. An explicit `FAIL` decision supersedes an earlier `PASS`. The device report is another #10 issue comment and includes the full tested candidate commit, APK SHA-256, and signing certificate SHA-256. Publish only from refs that contain the W5.6 workflow. Older refs carry their historical workflow definitions.
+
+```json
+{
+  "status": "PASS",
+  "engineering": {"18": "<W5.5 merge SHA>", "23": "<W5.6 merge SHA>"},
+  "candidate": {
+    "commit": "<tested RC SHA>", "apkSha256": "<tested RC APK SHA-256>",
+    "certSha256": "<signing certificate SHA-256>", "apkBytes": 98977, "report": 12345,
+    "checks": {
+      "f8Install": "PASS", "inPlaceUpgrade": "PASS", "pss": "PASS", "idleCpu": "PASS",
+      "battery24h": "PASS", "stability72h": "PASS", "androidMatrix": "PASS", "appMatrix": "PASS",
+      "networkAndLifecycle": "PASS", "dohVsDot": "PASS"
+    }
+  },
+  "release": {
+    "commit": "<GA SHA>", "tag": "v2.0.0", "ciRun": 67890,
+    "payloadSha256": "<reviewed GA APK payload SHA-256>"
+  }
+}
+```
+
+Use the successful `main` CI run for the exact GA commit. Relative to the tested prerelease, GA can change the manifest version fields and documentation. A production difference requires a newly verified prerelease. Before recording approval, build and verify the signed GA candidate from that commit with the release signer. Use `python3 scripts/verify-ga.py --payload-sha256 build/adshield-release.apk` to record the digest of every archived entry by name and contents. The workflow matches the rebuilt signed APK's identity, signer and payload, checks that the remote tag still points at the checked-out commit, and attaches the full published APK checksum. The fixture tests run without creating tags or releases. Signing with the repository's live secrets and the complete GA publication path remain `NOT VERIFIED`.
