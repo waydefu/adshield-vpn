@@ -1,0 +1,63 @@
+name: Prototype (OBSIDIAN CORE IV)
+
+# Builds the standalone #26 visual prototype APK for manual device review. Not a release: the APK is
+# signed with a throwaway per-run key and published only as a short-lived workflow artifact.
+on:
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "prototype/obsidian-core/**"
+      - ".github/workflows/prototype.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prototype-apk:
+    name: prototype-apk
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Node 22 (Java/JS parity test)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Ensure Android SDK platform 34 and build-tools are available
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          if [[ ! -f "$SDK/platforms/android-34/android.jar" ]]; then
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" >/dev/null
+          fi
+          if [[ -z "$(ls -1d "$SDK"/build-tools/* 2>/dev/null || true)" ]]; then
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" "build-tools;34.0.0" >/dev/null
+          fi
+
+      - name: Build, test and measure the prototype APK
+        run: |
+          prototype/obsidian-core/build-prototype.sh | tee "$RUNNER_TEMP/prototype-build.txt"
+          {
+            echo '### OBSIDIAN CORE IV prototype'
+            echo '```'
+            sed -n '/== Resource measurement ==/,$p' "$RUNNER_TEMP/prototype-build.txt"
+            echo '```'
+            echo 'Throwaway signing key per run: installing a later build over an earlier one needs the earlier prototype removed first (by the device owner).'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload prototype APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: obsidian-core-prototype-apk
+          path: prototype/obsidian-core/build/obsidian-core-prototype.apk
+          retention-days: 14
+          if-no-files-found: error
