@@ -113,6 +113,7 @@ javac -source 11 -target 11 \
     "$ROOT_DIR/test/StatsStoreTest.java" \
     "$ROOT_DIR/test/StatsChartTest.java" \
     "$ROOT_DIR/test/PrivacyUpstreamW5Test.java" \
+    "$ROOT_DIR/test/DnsSecurityCacheW55Test.java" \
     "$ROOT_DIR/test/RuleMatchBenchmark.java"
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" DnsPacketTest
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" DnsCoreW4Test
@@ -120,6 +121,7 @@ java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" BlocklistTest "$ROOT_DIR/r
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" StatsStoreTest
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" StatsChartTest
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" PrivacyUpstreamW5Test "$ROOT_DIR/res/raw/blocklist.txt"
+java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" DnsSecurityCacheW55Test
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" RuleMatchBenchmark "$ROOT_DIR/res/raw/blocklist.txt"
 
 echo "[5/7] Converting bytecode to DEX with d8..."

@@ -140,12 +140,12 @@ public final class DnsCoreW4Test {
         assertTrue(cache.get(DnsCache.cacheKey("tc.test", 1, 1, true), (byte) 1, (byte) 2, t0 + 1000) == null,
                 "TC=1 must not be cached");
 
-        // Negative cache capped at <= 60s
-        byte[] nx = buildAResponseWithOpt(0x1111, "nx.test", 300, 3);
+        // Negative cache: NXDOMAIN without SOA MUST NOT be cached (RFC 2308)
+        byte[] nxNoSoa = buildAResponseWithOpt(0x1111, "nx.test", 300, 3);
         String keyNx = DnsCache.cacheKey("nx.test", 1, 1, true);
-        cache.put(keyNx, nx, t0);
-        assertTrue(cache.get(keyNx, (byte) 1, (byte) 2, t0 + 10_000L) != null, "NXDOMAIN cached within 30-60s");
-        assertTrue(cache.get(keyNx, (byte) 1, (byte) 2, t0 + 61_000L) == null, "NXDOMAIN expires <= 60s");
+        cache.put(keyNx, nxNoSoa, t0);
+        assertTrue(cache.get(keyNx, (byte) 1, (byte) 2, t0 + 1000L) == null,
+                "NXDOMAIN without SOA must not be cached");
 
         // Bounded LRU <= MAX_ENTRIES (512)
         cache.clear();

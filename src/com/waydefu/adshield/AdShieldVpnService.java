@@ -393,12 +393,10 @@ public final class AdShieldVpnService extends VpnService {
             }
         }
 
-        // 2. Cache hit check (when not paused and domain parsed)
-        final String cacheKey = (domain != null)
-                ? DnsCache.cacheKey(domain, req.qType, req.qClass, req.rdBit)
-                : null;
+        // 2. Cache hit check (when not paused and query carries safe cache/coalesce metadata)
+        final String cacheKey = DnsPacket.extractQueryCacheKey(req.dnsPayload);
         if (!paused && cacheKey != null) {
-            byte[] cached = dnsCache.get(cacheKey, req.dnsPayload[0], req.dnsPayload[1], System.currentTimeMillis());
+            byte[] cached = dnsCache.getForQuery(cacheKey, req.dnsPayload, System.currentTimeMillis());
             if (cached != null) {
                 boolean wrote = writeDnsResponseCheckingMtu(session, req, cached);
                 store.recordQuery(
@@ -416,6 +414,8 @@ public final class AdShieldVpnService extends VpnService {
         try {
             session.executor.execute(() -> resolveUpstreamAndDeliver(session, req, domain, cacheKey, paused));
         } catch (RuntimeException rejected) {
+            byte[] sf = DnsPacket.buildServFailResponse(req.dnsPayload);
+            session.writePacket(DnsPacket.buildUdpResponsePacket(req, sf, sf.length));
             if (domain != null) {
                 store.recordQuery(domain, VpnStateStore.Outcome.FAILED, null, false);
             }
@@ -434,6 +434,27 @@ public final class AdShieldVpnService extends VpnService {
 
         byte[] upstreamResp = resolveWithCoalescing(session, req.dnsPayload, cacheKey);
         if (upstreamResp == null || upstreamResp.length < 12) {
+            byte[] sf = DnsPacket.buildServFailResponse(req.dnsPayload);
+            session.writePacket(DnsPacket.buildUdpResponsePacket(req, sf, sf.length));
+            if (domain != null) {
+                store.recordQuery(domain, VpnStateStore.Outcome.FAILED, null, false);
+            }
+            return;
+        }
+
+        byte[] tailored = DnsPacket.rewriteResponseForQuery(upstreamResp, req.dnsPayload, 0);
+        if (!DnsPacket.validateResponseMatchesQuery(req.dnsPayload, tailored)) {
+            byte[] sf = DnsPacket.buildServFailResponse(req.dnsPayload);
+            session.writePacket(DnsPacket.buildUdpResponsePacket(req, sf, sf.length));
+            if (domain != null) {
+                store.recordQuery(domain, VpnStateStore.Outcome.FAILED, null, false);
+            }
+            return;
+        }
+
+        // Upstream error RCODE (SERVFAIL/REFUSED/FORMERR/NOTIMP): deliver as-is, never cache, count as FAILED
+        if (DnsPacket.isErrorRcode(tailored)) {
+            writeDnsResponseCheckingMtu(session, req, tailored);
             if (domain != null) {
                 store.recordQuery(domain, VpnStateStore.Outcome.FAILED, null, false);
             }
@@ -442,7 +463,7 @@ public final class AdShieldVpnService extends VpnService {
 
         // CNAME chain filtering (honors explicit user whitelist on original queried domain)
         if (domain != null && !paused && !engine.isWhitelisted(domain)) {
-            List<String> cnames = DnsPacket.extractCnameTargets(upstreamResp);
+            List<String> cnames = DnsPacket.extractCnameTargets(tailored);
             for (String cname : cnames) {
                 BlocklistEngine.MatchResult cnameMatch = engine.match(cname);
                 if (cnameMatch.blocked) {
@@ -461,11 +482,9 @@ public final class AdShieldVpnService extends VpnService {
 
         // Cache safe response before delivering
         if (!paused && cacheKey != null) {
-            dnsCache.put(cacheKey, upstreamResp, System.currentTimeMillis());
+            dnsCache.put(cacheKey, tailored, System.currentTimeMillis());
         }
 
-        byte[] tailored = DnsPacket.rewriteTxIdAndDecrementTtl(
-                upstreamResp, req.dnsPayload[0], req.dnsPayload[1], 0);
         boolean delivered = writeDnsResponseCheckingMtu(session, req, tailored);
         if (domain != null) {
             VpnStateStore.Outcome outcome = delivered

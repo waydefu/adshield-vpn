@@ -1,5 +1,6 @@
 package com.waydefu.adshield;
 
+import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
@@ -11,10 +12,10 @@ import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
-import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.Locale;
 
-import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SNIHostName;
 import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
@@ -22,11 +23,15 @@ import javax.net.ssl.SSLSocketFactory;
 
 /**
  * Pure Android-platform upstream DNS resolver supporting:
- * - Plain UDP + RFC 1035 TCP fallback
- * - DNS-over-TLS (DoT, RFC 7858) with reusable TLS socket, direct IP bootstrap & strict hostname/cert verification
- * - DNS-over-HTTPS (DoH, RFC 8484 POST application/dns-message) with direct IP bootstrap & strict TLS verification
+ * - Plain UDP (connected socket + strict source & DNS response verification) + RFC 1035 TCP fallback
+ * - DNS-over-TLS (DoT, RFC 7858) with reusable TLS socket, protected socket, direct IP bootstrap & strict HTTPS verification
+ * - DNS-over-HTTPS (DoH, RFC 8484 POST application/dns-message) over protected TLS socket with direct IP bootstrap,
+ *   explicit SNI, strict HTTPS cert/hostname verification, HTTP 200 + Content-Type + size + DNS response validation
  *
- * Security policy: encrypted modes NEVER silently fall back to plaintext DNS on TLS/network failure.
+ * Security policy:
+ * - Every SocketProtector protectUdp/protectTcp return value is checked; protect failure fails closed immediately.
+ * - Every transport validates DNS response TXID, QR, Opcode, Question, and RR structure before returning.
+ * - Encrypted modes NEVER silently fall back to plaintext DNS on TLS/network/validation failure.
  */
 public final class UpstreamDnsResolver {
 
@@ -77,14 +82,26 @@ public final class UpstreamDnsResolver {
     private static final String[] PLAIN_SERVERS = new String[]{"1.1.1.1", "8.8.8.8"};
     private static final int TIMEOUT_MS = 2200;
     private static final int MAX_DNS_RESP_BYTES = 16 * 1024;
+    private static final int MAX_UDP_RECV_ATTEMPTS = 4;
+    private static final int MAX_HTTP_HEADER_BYTES = 8 * 1024;
 
     private final SocketProtector protector;
+    private final SSLSocketFactory tlsSocketFactoryOverride;
     private final Object dotLock = new Object();
     private SSLSocket reusableDotSocket;
     private String reusableDotKey;
 
     public UpstreamDnsResolver(SocketProtector protector) {
+        this(protector, null);
+    }
+
+    /**
+     * Allows JVM tests to inject a custom SSLSocketFactory trusting an ephemeral loopback test cert.
+     * Production callers MUST use {@link #UpstreamDnsResolver(SocketProtector)} (platform default truststore).
+     */
+    public UpstreamDnsResolver(SocketProtector protector, SSLSocketFactory tlsSocketFactoryOverride) {
         this.protector = protector;
+        this.tlsSocketFactoryOverride = tlsSocketFactoryOverride;
     }
 
     /**
@@ -143,9 +160,9 @@ public final class UpstreamDnsResolver {
             case DOT_GOOGLE:
                 return queryDot("8.8.8.8", 853, "dns.google", dnsQuery);
             case DOH_CLOUDFLARE:
-                return queryDoh("https://1.1.1.1/dns-query", "cloudflare-dns.com", dnsQuery);
+                return queryDoh("1.1.1.1", 443, "/dns-query", "cloudflare-dns.com", dnsQuery);
             case DOH_GOOGLE:
-                return queryDoh("https://8.8.8.8/dns-query", "dns.google", dnsQuery);
+                return queryDoh("8.8.8.8", 443, "/dns-query", "dns.google", dnsQuery);
             case CUSTOM_DOT:
                 CustomDotTarget target = parseCustomDotSpec(customDotSpec);
                 if (target == null) return null;
@@ -201,11 +218,15 @@ public final class UpstreamDnsResolver {
                     }
                     byte[] resp = new byte[respLen];
                     in.readFully(resp);
+                    if (!DnsPacket.validateResponseMatchesQuery(dnsQuery, resp)) {
+                        closeReusableDotLocked();
+                        return null;
+                    }
                     return resp;
                 } catch (IOException e) {
                     closeReusableDotLocked();
-                    // Never retry on TLS handshake / certificate errors (fail closed immediately)
-                    if (e instanceof javax.net.ssl.SSLException) {
+                    // Never retry on TLS handshake / certificate errors or protect() failure (fail closed immediately)
+                    if (e instanceof javax.net.ssl.SSLException || "protectTcp failed".equals(e.getMessage())) {
                         return null;
                     }
                 }
@@ -218,21 +239,20 @@ public final class UpstreamDnsResolver {
         Socket raw = new Socket();
         boolean ok = false;
         try {
-            if (protector != null) {
-                protector.protectTcp(raw);
+            if (protector != null && !protector.protectTcp(raw)) {
+                throw new IOException("protectTcp failed");
             }
             raw.connect(new InetSocketAddress(ip, port), TIMEOUT_MS);
             raw.setSoTimeout(TIMEOUT_MS);
 
-            SSLSocketFactory factory = (SSLSocketFactory) SSLSocketFactory.getDefault();
+            SSLSocketFactory factory = (tlsSocketFactoryOverride != null)
+                    ? tlsSocketFactoryOverride
+                    : (SSLSocketFactory) SSLSocketFactory.getDefault();
             SSLSocket ssl = (SSLSocket) factory.createSocket(raw, tlsHostname, port, true);
             SSLParameters params = ssl.getSSLParameters();
             // Strict RFC 2818 / 6125 hostname & certificate verification against tlsHostname
             params.setEndpointIdentificationAlgorithm("HTTPS");
-            try {
-                params.setServerNames(Collections.singletonList(new SNIHostName(tlsHostname)));
-            } catch (Throwable ignored) {
-            }
+            params.setServerNames(Collections.singletonList(new SNIHostName(tlsHostname)));
             ssl.setSSLParameters(params);
             ssl.setSoTimeout(TIMEOUT_MS);
             ssl.startHandshake();
@@ -249,58 +269,156 @@ public final class UpstreamDnsResolver {
     }
 
     /**
-     * Queries DNS-over-HTTPS (RFC 8484 POST application/dns-message) using direct IP bootstrap.
-     * Note: AdShield's own package is excluded from VPN routing (or protected), preventing loops.
+     * Queries DNS-over-HTTPS (RFC 8484 POST application/dns-message) over an explicitly protected TLS socket
+     * using direct IP bootstrap + SNI + strict HTTPS hostname/certificate verification.
+     * Validates HTTP 200, Content-Type application/dns-message, bounded body size, and DNS response match.
+     * Fails closed (returns null) and never falls back to plaintext DNS.
      */
-    private byte[] queryDoh(String endpointUrl, String expectedHostname, byte[] dnsQuery) {
-        HttpsURLConnection conn = null;
-        try {
-            URL url = new URL(endpointUrl);
-            conn = (HttpsURLConnection) url.openConnection();
-            conn.setInstanceFollowRedirects(false);
-            conn.setConnectTimeout(TIMEOUT_MS);
-            conn.setReadTimeout(TIMEOUT_MS);
-            conn.setRequestMethod("POST");
-            conn.setDoOutput(true);
-            conn.setRequestProperty("Content-Type", "application/dns-message");
-            conn.setRequestProperty("Accept", "application/dns-message");
-            conn.setRequestProperty("Host", expectedHostname);
-            conn.setHostnameVerifier((hostname, session) ->
-                    HttpsURLConnection.getDefaultHostnameVerifier().verify(expectedHostname, session));
+    public byte[] queryDoh(String ip, int port, String path, String expectedHostname, byte[] dnsQuery) {
+        if (dnsQuery == null || dnsQuery.length < 12 || dnsQuery.length > MAX_DNS_RESP_BYTES) return null;
+        try (SSLSocket ssl = openVerifiedTlsSocket(ip, port, expectedHostname)) {
+            String reqHead = "POST " + path + " HTTP/1.1\r\n"
+                    + "Host: " + expectedHostname + "\r\n"
+                    + "Content-Type: application/dns-message\r\n"
+                    + "Accept: application/dns-message\r\n"
+                    + "Content-Length: " + dnsQuery.length + "\r\n"
+                    + "Connection: close\r\n\r\n";
+            OutputStream out = ssl.getOutputStream();
+            out.write(reqHead.getBytes(StandardCharsets.US_ASCII));
+            out.write(dnsQuery);
+            out.flush();
 
-            try (OutputStream os = conn.getOutputStream()) {
-                os.write(dnsQuery);
-            }
-            if (conn.getResponseCode() != HttpsURLConnection.HTTP_OK) {
+            BufferedInputStream in = new BufferedInputStream(ssl.getInputStream());
+            String statusLine = readAsciiLine(in, MAX_HTTP_HEADER_BYTES);
+            if (statusLine == null) return null;
+            String[] statusParts = statusLine.split(" ");
+            if (statusParts.length < 2 || !statusParts[0].startsWith("HTTP/1.") || !"200".equals(statusParts[1])) {
                 return null;
             }
-            try (InputStream is = conn.getInputStream()) {
-                ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                byte[] buf = new byte[2048];
-                int n;
-                int total = 0;
-                while ((n = is.read(buf)) != -1) {
-                    total += n;
-                    if (total > MAX_DNS_RESP_BYTES) return null;
-                    baos.write(buf, 0, n);
+
+            boolean contentTypeOk = false;
+            boolean chunked = false;
+            int contentLength = -1;
+            int headerBytes = statusLine.length();
+            while (true) {
+                String line = readAsciiLine(in, MAX_HTTP_HEADER_BYTES - headerBytes);
+                if (line == null) return null;
+                headerBytes += line.length() + 2;
+                if (headerBytes > MAX_HTTP_HEADER_BYTES) return null;
+                if (line.isEmpty()) break;
+                int colon = line.indexOf(':');
+                if (colon <= 0) continue;
+                String name = line.substring(0, colon).trim().toLowerCase(Locale.US);
+                String val = line.substring(colon + 1).trim();
+                if ("content-type".equals(name)) {
+                    int semi = val.indexOf(';');
+                    String mediaType = (semi >= 0 ? val.substring(0, semi) : val).trim().toLowerCase(Locale.US);
+                    contentTypeOk = "application/dns-message".equals(mediaType);
+                } else if ("content-length".equals(name)) {
+                    try {
+                        contentLength = Integer.parseInt(val);
+                    } catch (NumberFormatException e) {
+                        return null;
+                    }
+                    if (contentLength < 12 || contentLength > MAX_DNS_RESP_BYTES) return null;
+                } else if ("transfer-encoding".equals(name)) {
+                    if (val.toLowerCase(Locale.US).contains("chunked")) {
+                        chunked = true;
+                    }
                 }
-                byte[] resp = baos.toByteArray();
-                return (resp.length >= 12) ? resp : null;
             }
+            if (!contentTypeOk || (chunked && contentLength >= 0)) return null;
+
+            byte[] resp = chunked ? readChunkedBody(in) : readFixedOrEofBody(in, contentLength);
+            if (resp == null || !DnsPacket.validateResponseMatchesQuery(dnsQuery, resp)) {
+                return null;
+            }
+            return resp;
         } catch (IOException e) {
             return null;
-        } finally {
-            if (conn != null) conn.disconnect();
         }
+    }
+
+    private static String readAsciiLine(InputStream in, int maxLen) throws IOException {
+        if (maxLen <= 0) return null;
+        ByteArrayOutputStream baos = new ByteArrayOutputStream(64);
+        int b;
+        while ((b = in.read()) != -1) {
+            if (b == '\n') {
+                byte[] raw = baos.toByteArray();
+                int len = (raw.length > 0 && raw[raw.length - 1] == '\r') ? raw.length - 1 : raw.length;
+                return new String(raw, 0, len, StandardCharsets.US_ASCII);
+            }
+            if (baos.size() >= maxLen) return null;
+            baos.write(b);
+        }
+        return null;
+    }
+
+    private static byte[] readFixedOrEofBody(InputStream in, int contentLength) throws IOException {
+        ByteArrayOutputStream baos = new ByteArrayOutputStream(contentLength > 0 ? contentLength : 512);
+        byte[] buf = new byte[2048];
+        int total = 0;
+        if (contentLength >= 0) {
+            while (total < contentLength) {
+                int n = in.read(buf, 0, Math.min(buf.length, contentLength - total));
+                if (n < 0) return null; // truncated body
+                baos.write(buf, 0, n);
+                total += n;
+            }
+        } else {
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                total += n;
+                if (total > MAX_DNS_RESP_BYTES) return null;
+                baos.write(buf, 0, n);
+            }
+        }
+        byte[] resp = baos.toByteArray();
+        return (resp.length >= 12) ? resp : null;
+    }
+
+    private static byte[] readChunkedBody(InputStream in) throws IOException {
+        ByteArrayOutputStream baos = new ByteArrayOutputStream(512);
+        byte[] buf = new byte[2048];
+        int total = 0;
+        while (true) {
+            String sizeLine = readAsciiLine(in, 64);
+            if (sizeLine == null) return null;
+            int semi = sizeLine.indexOf(';');
+            String hex = (semi >= 0 ? sizeLine.substring(0, semi) : sizeLine).trim();
+            int chunkSize;
+            try {
+                chunkSize = Integer.parseInt(hex, 16);
+            } catch (NumberFormatException e) {
+                return null;
+            }
+            if (chunkSize < 0) return null;
+            if (chunkSize == 0) break;
+            if (total + chunkSize > MAX_DNS_RESP_BYTES) return null;
+            int rem = chunkSize;
+            while (rem > 0) {
+                int n = in.read(buf, 0, Math.min(buf.length, rem));
+                if (n < 0) return null;
+                baos.write(buf, 0, n);
+                rem -= n;
+                total += n;
+            }
+            // Consume trailing CRLF after chunk data
+            String crlf = readAsciiLine(in, 4);
+            if (crlf == null || !crlf.isEmpty()) return null;
+        }
+        byte[] resp = baos.toByteArray();
+        return (resp.length >= 12) ? resp : null;
     }
 
     private byte[] queryPlainWithTcpFallback(byte[] dnsQuery) {
         for (String server : PLAIN_SERVERS) {
-            byte[] udpResp = queryPlainUdp(server, dnsQuery);
-            if (udpResp != null && udpResp.length >= 12) {
+            byte[] udpResp = queryPlainUdp(server, DnsPacket.DNS_PORT, dnsQuery);
+            if (udpResp != null) {
                 if (DnsPacket.isTruncatedResponse(udpResp)) {
-                    byte[] tcpResp = queryPlainTcp(server, dnsQuery);
-                    if (tcpResp != null && tcpResp.length >= 12) {
+                    byte[] tcpResp = queryPlainTcp(server, DnsPacket.DNS_PORT, dnsQuery);
+                    if (tcpResp != null) {
                         return tcpResp;
                     }
                 }
@@ -310,32 +428,51 @@ public final class UpstreamDnsResolver {
         return null;
     }
 
-    private byte[] queryPlainUdp(String server, byte[] dnsQuery) {
+    public byte[] queryPlainUdp(String server, int port, byte[] dnsQuery) {
+        if (dnsQuery == null || dnsQuery.length < 12) return null;
         try (DatagramSocket socket = new DatagramSocket()) {
-            if (protector != null) {
-                protector.protectUdp(socket);
+            if (protector != null && !protector.protectUdp(socket)) {
+                return null;
             }
-            socket.setSoTimeout(TIMEOUT_MS);
             InetAddress addr = InetAddress.getByName(server);
-            socket.send(new DatagramPacket(dnsQuery, dnsQuery.length, addr, DnsPacket.DNS_PORT));
+            // Connected UDP socket enforces kernel-level peer IP/port filtering (RFC 5452)
+            socket.connect(addr, port);
+            socket.send(new DatagramPacket(dnsQuery, dnsQuery.length));
 
+            long deadlineNs = System.nanoTime() + TIMEOUT_MS * 1_000_000L;
             byte[] recvBuf = new byte[4096];
-            DatagramPacket recvPkt = new DatagramPacket(recvBuf, recvBuf.length);
-            socket.receive(recvPkt);
-            byte[] result = new byte[recvPkt.getLength()];
-            System.arraycopy(recvBuf, 0, result, 0, recvPkt.getLength());
-            return result;
+            for (int attempt = 0; attempt < MAX_UDP_RECV_ATTEMPTS; attempt++) {
+                long remMs = (deadlineNs - System.nanoTime()) / 1_000_000L;
+                if (remMs <= 0L) return null;
+                socket.setSoTimeout((int) Math.min(remMs, TIMEOUT_MS));
+                DatagramPacket recvPkt = new DatagramPacket(recvBuf, recvBuf.length);
+                socket.receive(recvPkt);
+                if (!addr.equals(recvPkt.getAddress()) || recvPkt.getPort() != port) {
+                    continue;
+                }
+                int len = recvPkt.getLength();
+                if (len < 12 || len > MAX_DNS_RESP_BYTES) {
+                    continue;
+                }
+                byte[] candidate = new byte[len];
+                System.arraycopy(recvBuf, 0, candidate, 0, len);
+                if (DnsPacket.validateResponseMatchesQuery(dnsQuery, candidate)) {
+                    return candidate;
+                }
+            }
+            return null;
         } catch (IOException ignored) {
             return null;
         }
     }
 
-    private byte[] queryPlainTcp(String server, byte[] dnsQuery) {
+    public byte[] queryPlainTcp(String server, int port, byte[] dnsQuery) {
+        if (dnsQuery == null || dnsQuery.length < 12) return null;
         try (Socket socket = new Socket()) {
-            if (protector != null) {
-                protector.protectTcp(socket);
+            if (protector != null && !protector.protectTcp(socket)) {
+                return null;
             }
-            socket.connect(new InetSocketAddress(server, DnsPacket.DNS_PORT), TIMEOUT_MS);
+            socket.connect(new InetSocketAddress(server, port), TIMEOUT_MS);
             socket.setSoTimeout(TIMEOUT_MS);
             DataOutputStream out = new DataOutputStream(socket.getOutputStream());
             out.writeShort(dnsQuery.length);
@@ -347,7 +484,7 @@ public final class UpstreamDnsResolver {
             if (respLen < 12 || respLen > MAX_DNS_RESP_BYTES) return null;
             byte[] resp = new byte[respLen];
             in.readFully(resp);
-            return resp;
+            return DnsPacket.validateResponseMatchesQuery(dnsQuery, resp) ? resp : null;
         } catch (IOException ignored) {
             return null;
         }
