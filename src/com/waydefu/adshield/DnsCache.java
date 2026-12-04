@@ -84,6 +84,21 @@ public final class DnsCache {
         lru.put(key, new Entry(copy, nowMs, nowMs + ttlSec * 1000L));
     }
 
+    public synchronized boolean putIfEpoch(
+            String key, byte[] dnsResponse, long nowMs, java.util.concurrent.atomic.AtomicLong epochRef, long expectedEpoch) {
+        if (epochRef != null && epochRef.get() != expectedEpoch) {
+            return false;
+        }
+        put(key, dnsResponse, nowMs);
+        return true;
+    }
+
+    public synchronized long clearAndBumpEpoch(java.util.concurrent.atomic.AtomicLong epochRef) {
+        long next = (epochRef != null) ? epochRef.incrementAndGet() : 0L;
+        lru.clear();
+        return next;
+    }
+
     public synchronized void clear() {
         lru.clear();
     }
