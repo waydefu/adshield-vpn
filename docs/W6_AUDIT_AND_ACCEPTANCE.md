@@ -1,9 +1,9 @@
-# W6 Pre-Release Security Audit & Device Acceptance Report (`2.0.0-rc1`)
+# W6 Pre-Release Security Audit & Device Acceptance Report (`2.0.0-rc2` candidate)
 
 Tracking issues: [#3](https://github.com/waydefu/adshield-vpn/issues/3) (Roadmap), [#10](https://github.com/waydefu/adshield-vpn/issues/10) (W6 Gate).
 
 > **Release Gate Verdict: BLOCKED FOR `v2.0.0` GA (`NOT VERIFIED` real-device acceptance gates remain).**  
-> All static security checks, JVM tests, benchmarks, and CI gates **PASS** on `2.0.0-rc1`. Official `v2.0.0` tagging/release MUST NOT proceed until POCO F8 Ultra hardware acceptance items below are measured and verified.
+> W5.5 ([#18](https://github.com/waydefu/adshield-vpn/issues/18)) and the device gates below are prerequisites for GA. The W0–W5 results are historical.
 
 ---
 
@@ -19,6 +19,8 @@ Tracking issues: [#3](https://github.com/waydefu/adshield-vpn/issues/3) (Roadmap
 | W5 | [#9](https://github.com/waydefu/adshield-vpn/issues/9) | [#16](https://github.com/waydefu/adshield-vpn/pull/16) | `4e298be` | PASS (43s) | 90,835 B (88.71 KiB) | 2.50 µs |
 
 ## 2. Static Security & Architecture Redline Audit (Single-Agent Self-Review)
+
+The following table records the W5 baseline. The W5.5 host results follow the debt ledger.
 
 *Note: Performed by single main agent following Ponytail Audit / Review methodology — **not** an independent third-party review. Antigravity host-hook auto-activation of Ponytail remains `NOT VERIFIED`.*
 
@@ -38,10 +40,22 @@ Tracking issues: [#3](https://github.com/waydefu/adshield-vpn/issues/3) (Roadmap
 
 ### Ponytail Shortcut Debt Ledger (`2 markers, 0 with no trigger`)
 
-1. `src/com/waydefu/adshield/AdShieldVpnService.java:361` — inbound TUN TCP-53 returns `RST+ACK` instead of embedding a userspace TCP stack. Ceiling: UDP-53 inbound + protected TCP-53 upstream fallback. Upgrade trigger: if client Do53-TCP becomes mandatory.
+1. `src/com/waydefu/adshield/AdShieldVpnService.java:369` — inbound TUN TCP-53 returns `RST+ACK` instead of embedding a userspace TCP stack. Ceiling: UDP-53 inbound + protected TCP-53 upstream fallback. Upgrade trigger: if client Do53-TCP becomes mandatory.
 2. `src/com/waydefu/adshield/RuleUpdateManager.java:435` — flat JSON parser for `manifest.json`. Ceiling: flat string/int fields only. Upgrade trigger: if manifest schema introduces nested objects/arrays.
 
 ---
+
+### W5.5 source and host evidence
+
+| Change | Evidence |
+| :--- | :--- |
+| DNS validation, protected transport, RFC 2308 cache and error outcomes | PR #19 (`4e608a3`), `DnsSecurityCacheW55Test` |
+| Rule/network epochs, scope, TUN cleanup and IPv6 parsing | PR #20 (`de9e46b`), `DnsRaceCompatW55Test` |
+| 256 KiB retained history, off-lock writes, clear-epoch protection and backup exclusions | PR #21 (`fec0e47`), `StatsStoreTest`, manifest backup rules |
+| Proportional charts, user data compatibility, signed APK identity | [PR #22](https://github.com/waydefu/adshield-vpn/pull/22), `StatsChartTest`, `LegacyPreferencesTest`, two verified builds with the same signing certificate and CI version comparison |
+
+The local checks use Ponytail Full manually and a single-agent self-review. AGY hook activation and release execution with repository signing secrets remain `NOT VERIFIED`.
+
 
 ## 3. Blocking Real-Device Acceptance Gates (`NOT VERIFIED`)
 
@@ -49,11 +63,12 @@ The following Issue #10 acceptance items **cannot** be marked PASS without live 
 
 | Gate | Target | Status | Blocker / How to Verify |
 | :--- | :--- | :--- | :--- |
-| Install `2.0.0-rc1` APK on F8 Ultra | Clean install & start | **NOT VERIFIED** | Workstation `f8-redline` hook prohibits agent-run `adb install`; user installs manually via ADB port 5038 |
+| Install `2.0.0-rc2` APK on F8 Ultra | Clean install & start | **NOT VERIFIED** | Workstation `f8-redline` hook prohibits agent-run `adb install`; user installs manually via ADB port 5038 |
+| Same-signature in-place upgrade | Preserve rule lists and app scope on update | **NOT VERIFIED** | JVM fixture reads `v1.0.2` preference values. Confirm on device using a lower-code APK signed with the same key. |
 | F8 Ultra PSS memory | `<= 25 MB` | **NOT VERIFIED** | `adb -P 5038 -s <SERIAL> shell dumpsys meminfo com.waydefu.adshield \| grep "TOTAL PSS"` |
 | F8 Ultra idle avg CPU | `<= 0.1%` | **NOT VERIFIED** | Sample `/proc/$(pidof com.waydefu.adshield)/stat` over 300s screen-off idle window |
 | F8 Ultra 24h paired idle battery | `<= 0.5 pp` extra drain | **NOT VERIFIED** | Requires paired 24h ON vs OFF run recording battery uncertainty |
 | F8 Ultra 72h continuous stability | `>= 72h` no crash/drop | **NOT VERIFIED** | Requires 72h wall-clock run checking `dumpsys activity services` & `tun0` |
 | Real-world app matrix | HyperOS, Chrome, LINE, Dcard, 巴哈, 番茄小說, 鳴潮/原神/崩鐵/終末地 | **NOT VERIFIED** | Requires interactive ON/OFF testing for leaks, false positives, login/download/latency |
-| Functional device checks | Wi-Fi↔Cellular switch, manual rule update/rollback, DoT/DoH live query, Canvas stats render & rotation | **NOT VERIFIED** | Verify interactively on F8 Ultra after installing `2.0.0-rc1` |
+| Functional device checks | Wi-Fi↔Cellular switch, manual rule update/rollback, DoT/DoH live query, Canvas stats render & rotation | **NOT VERIFIED** | Verify interactively on F8 Ultra after installing `2.0.0-rc2` |
 | Android 8–16 compatibility matrix | API 26–36 | **NOT VERIFIED** | Only F8 Ultra (API 36) physically available locally |

@@ -26,11 +26,11 @@ public final class StatsChartMath {
         public final String label;
         public final long count;
         public final double percent; // 0..100
-        public final float startAngle;
-        public final float sweepAngle;
+        public final double startAngle;
+        public final double sweepAngle;
         public final int color;
 
-        public Slice(String key, String label, long count, double percent, float startAngle, float sweepAngle, int color) {
+        public Slice(String key, String label, long count, double percent, double startAngle, double sweepAngle, int color) {
             this.key = key;
             this.label = label;
             this.count = count;
@@ -56,7 +56,7 @@ public final class StatsChartMath {
 
     /**
      * Converts a count map into sorted donut slices (up to maxMainSlices + Other),
-     * preserving exact sum(count) == total and guaranteeing minimum 3-degree sweep for tiny non-zero slices.
+     * preserving counts and proportional sweep angles.
      */
     public static List<Slice> buildSlices(Map<String, Long> counts, int maxMainSlices, boolean isCategoryMap) {
         if (counts == null || counts.isEmpty()) {
@@ -98,35 +98,8 @@ public final class StatsChartMath {
         }
 
         int n = keys.size();
-        float[] sweeps = new float[n];
-        if (n == 1) {
-            sweeps[0] = 360f;
-        } else {
-            final float minDeg = 3.0f;
-            float deficit = 0f;
-            float reducibleSum = 0f;
-            for (int i = 0; i < n; i++) {
-                float raw = (float) ((vals.get(i) * 360.0) / total);
-                if (raw < minDeg) {
-                    sweeps[i] = minDeg;
-                    deficit += (minDeg - raw);
-                } else {
-                    sweeps[i] = raw;
-                    reducibleSum += (raw - minDeg);
-                }
-            }
-            if (deficit > 0f && reducibleSum > 0f) {
-                for (int i = 0; i < n; i++) {
-                    if (sweeps[i] > minDeg) {
-                        float share = (sweeps[i] - minDeg) / reducibleSum;
-                        sweeps[i] -= deficit * share;
-                    }
-                }
-            }
-        }
-
         List<Slice> out = new ArrayList<>(n);
-        float angle = -90f;
+        double degrees = 0.0;
         for (int i = 0; i < n; i++) {
             String k = keys.get(i);
             long v = vals.get(i);
@@ -136,14 +109,30 @@ public final class StatsChartMath {
             int color = StatsHistoryStore.BUCKET_OTHER.equals(k)
                     ? PALETTE[PALETTE.length - 1]
                     : PALETTE[i % (PALETTE.length - 1)];
-            out.add(new Slice(k, lbl, v, pct, angle, sweeps[i], color));
-            angle += sweeps[i];
+            double sweep = (v * 360.0) / total;
+            if (i == n - 1 && degrees < 360.0) sweep = 360.0 - degrees;
+            out.add(new Slice(k, lbl, v, pct, degrees - 90.0, sweep, color));
+            degrees += sweep;
         }
         return out;
     }
 
+    static double sliceGap(List<Slice> slices) {
+        if (slices.size() <= 1) return 0.0;
+        double gap = 1.5;
+        for (Slice slice : slices) gap = Math.min(gap, slice.sweepAngle / 2.0);
+        return gap;
+    }
+
+    static boolean containsAngle(Slice slice, double angle, double gap) {
+        if (angle < -90.0) angle += 360.0;
+        return angle >= slice.startAngle + gap / 2.0
+                && angle < slice.startAngle + slice.sweepAngle - gap / 2.0;
+    }
+
     public static String formatPercent(double pct) {
         if (pct <= 0.0) return "0%";
+        if (pct < 0.1) return "<0.1%";
         if (pct < 10.0) return String.format(Locale.US, "%.1f%%", pct);
         return Math.round(pct) + "%";
     }

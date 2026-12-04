@@ -16,6 +16,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
 
       - name: Set up JDK 21
         uses: actions/setup-java@v5
@@ -98,7 +100,37 @@ jobs:
           fi
 
       - name: Build, run unit tests, and verify signed APK
+        env:
+          XDG_CONFIG_HOME: ${{ runner.temp }}/adshield-signing
         run: ./build.sh
+
+      - name: Verify version monotonicity and signing key reuse
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          XDG_CONFIG_HOME: ${{ runner.temp }}/adshield-signing
+        run: |
+          git show "${BASE_SHA}:AndroidManifest.xml" > "$RUNNER_TEMP/base-manifest.xml"
+          python3 - "$RUNNER_TEMP/base-manifest.xml" build/APK-INFO.txt <<'PY'
+          import sys
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+
+          base = ET.parse(sys.argv[1]).getroot()
+          apk = dict(line.split("=", 1) for line in Path(sys.argv[2]).read_text().splitlines())
+          android = "{http://schemas.android.com/apk/res/android}"
+          old = int(base.attrib[android + "versionCode"])
+          new = int(apk["versionCode"])
+          if apk["package"] != base.attrib["package"]:
+              raise SystemExit("ERROR: APK package changed and cannot upgrade existing installs.")
+          if new < old or (apk["versionName"] != base.attrib[android + "versionName"] and new == old):
+              raise SystemExit(f"ERROR: versionCode must not decrease and must increase for a new versionName ({old} -> {new}).")
+          print(f"APK package and versionCode check passed ({old} -> {new}).")
+          PY
+
+          cp build/APK-INFO.txt "$RUNNER_TEMP/first-apk-info.txt"
+          cert=$(sed -n 's/^certSha256=//p' "$RUNNER_TEMP/first-apk-info.txt")
+          REQUIRE_EXISTING_KEYSTORE=1 EXPECTED_CERT_SHA256="$cert" ./build.sh
+          diff -u "$RUNNER_TEMP/first-apk-info.txt" build/APK-INFO.txt
 
       - name: Check signed APK size budget (<= 100 KiB)
         run: |

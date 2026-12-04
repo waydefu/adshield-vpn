@@ -200,7 +200,11 @@ public final class BlocklistEngine {
             activeSnapshot = builtInSnapshot;
         }
 
-        SharedPreferences prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        loadPreferences(appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE));
+        initialized = true;
+    }
+
+    void loadPreferences(SharedPreferences prefs) {
         Set<String> savedAllow = prefs.getStringSet(KEY_WHITELIST, Collections.emptySet());
         Set<String> savedBlock = prefs.getStringSet(KEY_BLACKLIST, Collections.emptySet());
         userAllowed.clear();
@@ -233,7 +237,6 @@ public final class BlocklistEngine {
         blockKnownDoh = prefs.getBoolean(KEY_BLOCK_KNOWN_DOH, false);
         upstreamMode = UpstreamDnsResolver.Mode.fromName(prefs.getString(KEY_UPSTREAM_MODE, UpstreamDnsResolver.Mode.PLAIN.name()));
         customDotSpec = prefs.getString(KEY_CUSTOM_DOT, "").trim();
-        initialized = true;
     }
 
     /**

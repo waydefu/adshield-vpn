@@ -28,6 +28,7 @@ public final class DonutChartView extends View {
     private final RectF oval = new RectF();
 
     private List<StatsChartMath.Slice> slices = Collections.emptyList();
+    private double gap;
     private long totalCount = 0L;
     private String selectedKey = null;
     private String chartTitle = "";
@@ -64,6 +65,7 @@ public final class DonutChartView extends View {
         this.chartTitle = title != null ? title : "";
         this.totalCount = Math.max(0L, total);
         this.slices = (newSlices != null) ? newSlices : Collections.emptyList();
+        this.gap = StatsChartMath.sliceGap(this.slices);
         this.selectedKey = activeKey;
         setContentDescription(StatsChartMath.buildAccessibilitySummary(this.chartTitle, this.totalCount, this.slices));
         invalidate();
@@ -97,13 +99,12 @@ public final class DonutChartView extends View {
             return;
         }
 
-        float gap = (slices.size() > 1) ? 1.5f : 0f;
         for (StatsChartMath.Slice s : slices) {
             boolean selected = selectedKey != null && selectedKey.equals(s.key);
             arcPaint.setColor(s.color);
             arcPaint.setStrokeWidth(selected ? stroke * 1.18f : stroke);
-            float sweep = Math.max(1f, s.sweepAngle - gap);
-            canvas.drawArc(oval, s.startAngle + gap * 0.5f, sweep, false, arcPaint);
+            canvas.drawArc(oval, (float) (s.startAngle + gap / 2.0),
+                    (float) (s.sweepAngle - gap), false, arcPaint);
         }
 
         canvas.drawText(String.valueOf(totalCount), cx, cy + centerValPaint.getTextSize() * 0.15f, centerValPaint);
@@ -121,10 +122,8 @@ public final class DonutChartView extends View {
             float r = Math.min(cx, cy);
             if (dist >= r * 0.35f && dist <= r * 1.05f) {
                 double deg = Math.toDegrees(Math.atan2(dy, dx));
-                // Normalize angle to [-90, 270) matching startAngle=-90
-                if (deg < -90.0) deg += 360.0;
                 for (StatsChartMath.Slice s : slices) {
-                    if (deg >= s.startAngle && deg <= s.startAngle + s.sweepAngle) {
+                    if (StatsChartMath.containsAngle(s, deg, gap)) {
                         performClick();
                         sliceClickListener.onSliceClicked(s);
                         return true;

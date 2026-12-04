@@ -1,6 +1,6 @@
 # AdShield Statistics Model & Accounting Contract
 
-Applies from W0 ([#4](https://github.com/waydefu/adshield-vpn/issues/4)) through W2/W3 ([#6](https://github.com/waydefu/adshield-vpn/issues/6), [#7](https://github.com/waydefu/adshield-vpn/issues/7)).
+Applies from W0 ([#4](https://github.com/waydefu/adshield-vpn/issues/4)) through W5.5 ([#18](https://github.com/waydefu/adshield-vpn/issues/18)).
 
 ## 1. Mutually Exclusive Outcomes
 
@@ -10,7 +10,7 @@ Every DNS query handled by `AdShieldVpnService` resolves to **exactly one** outc
 | :--- | :--- | :--- |
 | `BLOCKED` | Matched active blocklist (not whitelisted, not paused) and NXDOMAIN packet was successfully written to TUN | Yes (numerator + denominator) |
 | `ALLOWED` | Not blocked while active, upstream response received, and response packet was successfully written to TUN | Yes (denominator only) |
-| `FAILED` | Upstream timeout/error OR TUN write failure | **No** (tracked and displayed separately) |
+| `FAILED` | Upstream timeout/error (including a delivered `SERVFAIL`) OR TUN write failure | **No** (tracked and displayed separately) |
 | `PAUSED` | Forwarded and delivered while user-initiated 60s pause is active | **No** (tracked and displayed separately) |
 
 ## 2. Granularity: Raw Packets vs 1.5s Burst-Deduplicated Events
@@ -38,5 +38,11 @@ $$\text{DNS Block Ratio} = \begin{cases} 0\% & \text{if } \text{blocked} + \text
 
 1. `rawTotal = rawBlocked + rawAllowed + rawFailed + rawPaused >= dedupTotal = blocked + allowed + failed + paused`.
 2. `recentQueries.size() <= min(150, dedupTotal)`.
-3. In W2/W3 breakdowns: `sum(providerCounts including Unknown) == blocked` and `sum(categoryCounts including Unknown) == blocked` under the same selected window/granularity.
+3. Under the same window, counts sum to `blocked` in both breakdowns, including `Unknown` and any `Other` buckets.
 4. All counters, dedup state, and the recent ring buffer mutate atomically under a single `stateLock`; `getSnapshot()` returns a consistent point-in-time `StatsSnapshot`, and `clearLogs()` resets all fields atomically.
+
+## 6. Retention and Chart Presentation (W5.5)
+
+- The history keeps up to 30 days and 256 KiB; **全部保留（30日）** selects this retention window. The recent in-memory list holds up to 150 events.
+- Persistence folds high-cardinality details into `Other` within the size cap. Rankings affected by folding are marked approximate. Disk writes use an off-lock snapshot and an atomic replacement. A clear epoch prevents a prior snapshot from restoring cleared history.
+- Donut sweeps follow the recorded counts. Legend and accessibility labels show `<0.1%` for a positive share below `0.1%`. When slices are narrow, the gap shrinks and touch selection uses the visible sweep; a legend entry can select a slice that is too thin to tap. Provider `Other` is an aggregate and has no provider filter.
