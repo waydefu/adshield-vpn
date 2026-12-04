@@ -1,7 +1,11 @@
 import com.waydefu.adshield.BlocklistEngine;
+import com.waydefu.adshield.DnsCache;
+import com.waydefu.adshield.DnsPacket;
+import com.waydefu.adshield.DnsResolutionCoordinator;
 import com.waydefu.adshield.StatsHistoryStore;
 import com.waydefu.adshield.VpnStateStore;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.lang.reflect.Field;
@@ -14,6 +18,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Pure JVM unit tests for W0 + W2 stats invariants:
@@ -360,9 +365,252 @@ public final class StatsStoreTest {
         assertTrue(zero.getRawTotal() == 0 && zero.getDedupTotal() == 0 && zero.recentQueries.isEmpty(),
                 "clearLogs leaves atomic zero state");
 
+        testRuleExecutionRate(store);
         testOrderedFlushAndClear(store);
 
-        System.out.println("ALL_STATS_STORE_TESTS_PASS (W0+W2+W5.5+W5.6 reconciliation, off-lock persistence, degradation, rollover & concurrency)");
+        System.out.println("ALL_STATS_STORE_TESTS_PASS (W0+W2+W5.5+W5.6+W5.7 reconciliation, off-lock persistence, degradation, rollover & concurrency)");
+    }
+
+    private static void writeName(ByteArrayOutputStream o, String domain) {
+        for (String label : domain.split("\\.")) {
+            byte[] b = label.getBytes(StandardCharsets.US_ASCII);
+            o.write(b.length);
+            o.write(b, 0, b.length);
+        }
+        o.write(0);
+    }
+
+    private static void u16(ByteArrayOutputStream o, int v) {
+        o.write((v >> 8) & 0xFF);
+        o.write(v & 0xFF);
+    }
+
+    private static byte[] dnsQuery(String domain) {
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        u16(o, 0x4242); o.write(0x01); o.write(0x00);
+        u16(o, 1); u16(o, 0); u16(o, 0); u16(o, 0);
+        writeName(o, domain);
+        u16(o, 1); u16(o, 1);
+        return o.toByteArray();
+    }
+
+    /** Answers the query with one CNAME record, or SERVFAIL when cnameTarget is null. */
+    private static byte[] cnameAnswer(byte[] query, String cnameTarget) {
+        int qEnd = DnsPacket.parseDnsQuestion(query).questionEndOffset;
+        ByteArrayOutputStream o = new ByteArrayOutputStream();
+        o.write(query[0]); o.write(query[1]);
+        o.write(0x81); o.write(cnameTarget == null ? 0x82 : 0x80);
+        u16(o, 1); u16(o, cnameTarget == null ? 0 : 1); u16(o, 0); u16(o, 0);
+        o.write(query, 12, qEnd - 12);
+        if (cnameTarget != null) {
+            o.write(0xC0); o.write(0x0C);
+            u16(o, DnsPacket.TYPE_CNAME); u16(o, 1);
+            u16(o, 0); u16(o, 120);
+            ByteArrayOutputStream rd = new ByteArrayOutputStream();
+            writeName(rd, cnameTarget);
+            u16(o, rd.size());
+            o.write(rd.toByteArray(), 0, rd.size());
+        }
+        return o.toByteArray();
+    }
+
+    private static void deliver(VpnStateStore store, String domain, DnsResolutionCoordinator.Decision d,
+                                boolean wrote, boolean alive) {
+        store.recordDelivery(domain, d.outcome, d.match, d.cacheHit, wrote, alive);
+    }
+
+    /** W5.7 (#25): rule block execution rate contract, persistence and concurrency. */
+    private static void testRuleExecutionRate(VpnStateStore store) throws Exception {
+        // Formatting: no samples, ideal, floor rounding so any failure stays below 100%.
+        assertTrue("—".equals(VpnStateStore.formatRuleExecutionRate(0, 0)), "0 attempts => —");
+        assertTrue("100%".equals(VpnStateStore.formatRuleExecutionRate(7, 7)), "all written => 100%");
+        assertTrue("0.0%".equals(VpnStateStore.formatRuleExecutionRate(0, 5)), "all failed => 0.0%");
+        assertTrue("33.3%".equals(VpnStateStore.formatRuleExecutionRate(1, 3)), "1/3 => 33.3%");
+        assertTrue("99.9%".equals(VpnStateStore.formatRuleExecutionRate(9999, 10000)), "99.99% never shows 100%");
+        assertTrue("99.9%".equals(VpnStateStore.formatRuleExecutionRate(999_999_999L, 1_000_000_000L)),
+                "one failure in 1e9 still below 100%");
+        assertTrue("—".equals(VpnStateStore.formatRuleExecutionRate(3, 2)), "inconsistent counts => —");
+        assertTrue("—".equals(VpnStateStore.formatBlockRate(0, 0)), "DNS block ratio without samples => —");
+
+        // Real coordinator decisions: direct rule, custom blacklist, CNAME, whitelist, pause, upstream failure.
+        BlocklistEngine.MatchResult direct = BlocklistEngine.MatchResult.ruleBlocked(
+                new BlocklistEngine.RuleEntry("ad-9001", "ads.direct.test", "Direct Ads", "ad", "global"));
+        BlocklistEngine.MatchResult cname = BlocklistEngine.MatchResult.ruleBlocked(
+                new BlocklistEngine.RuleEntry("tr-9001", "cloak.tracker.test", "Cloak", "tracker", "global"));
+        BlocklistEngine.MatchResult custom = BlocklistEngine.MatchResult.customBlocked("custom.block.test");
+        AtomicBoolean paused = new AtomicBoolean(false);
+        DnsResolutionCoordinator coord = new DnsResolutionCoordinator(
+                new DnsCache(),
+                paused::get,
+                d -> d.equals("ads.direct.test") ? direct
+                        : d.equals("custom.block.test") ? custom
+                        : d.equals("cloak.tracker.test") ? cname
+                        : BlocklistEngine.MatchResult.allowed(),
+                d -> d.equals("white.cloaked.test"),
+                q -> {
+                    String name = DnsPacket.parseDnsQuestion(q).domain;
+                    if (name.equals("broken.upstream.test")) return null;
+                    return cnameAnswer(q, name.endsWith("cloaked.test") ? "cloak.tracker.test" : "plain.target.test");
+                },
+                () -> {},
+                () -> 5_000_000L,
+                1000L);
+
+        store.clearLogs();
+        store.setLoggingEnabled(null, true);
+        VpnStateStore.StatsSnapshot empty = store.getSnapshot();
+        assertTrue(empty.ruleBlockAttempts == 0 && empty.ruleBlockWrites == 0, "0 samples after clear");
+
+        DnsResolutionCoordinator.Decision dDirect = coord.tryFastPath(dnsQuery("ads.direct.test"), "ads.direct.test", null);
+        DnsResolutionCoordinator.Decision dCustom = coord.tryFastPath(dnsQuery("custom.block.test"), "custom.block.test", null);
+        DnsResolutionCoordinator.Decision dCname = coord.resolveUpstream(dnsQuery("shop.cloaked.test"), "shop.cloaked.test", null);
+        DnsResolutionCoordinator.Decision dWhite = coord.resolveUpstream(dnsQuery("white.cloaked.test"), "white.cloaked.test", null);
+        DnsResolutionCoordinator.Decision dAllowed = coord.resolveUpstream(dnsQuery("news.test"), "news.test", null);
+        DnsResolutionCoordinator.Decision dFailed = coord.resolveUpstream(dnsQuery("broken.upstream.test"), "broken.upstream.test", null);
+        paused.set(true);
+        assertTrue(coord.tryFastPath(dnsQuery("ads.direct.test"), "ads.direct.test", null) == null,
+                "pause skips the rule fast path");
+        DnsResolutionCoordinator.Decision dPaused = coord.resolveUpstream(dnsQuery("ads.direct.test"), "ads.direct.test", null);
+        paused.set(false);
+        assertTrue(dDirect.outcome == VpnStateStore.Outcome.BLOCKED && dCustom.outcome == VpnStateStore.Outcome.BLOCKED
+                && dCname.outcome == VpnStateStore.Outcome.BLOCKED && dCname.match == cname, "rule block decisions");
+        assertTrue(dWhite.outcome == VpnStateStore.Outcome.ALLOWED && dAllowed.outcome == VpnStateStore.Outcome.ALLOWED
+                && dFailed.outcome == VpnStateStore.Outcome.FAILED && dPaused.outcome == VpnStateStore.Outcome.PAUSED,
+                "whitelist / allow / upstream error / pause are not rule blocks");
+
+        deliver(store, "ads.direct.test", dDirect, true, true);       // success
+        deliver(store, "ads.direct.test", dDirect, true, true);       // same burst: raw +1, dedup unchanged
+        deliver(store, "custom.block.test", dCustom, true, true);     // success
+        deliver(store, "shop.cloaked.test", dCname, true, true);      // CNAME success
+        deliver(store, "ads.direct.test", dDirect, false, true);      // TUN write failed while session alive
+        deliver(store, "shop.cloaked.test", dCname, false, true);     // CNAME write failed
+        deliver(store, "ads.direct.test", dDirect, false, false);     // session closed: cancelled, not counted
+        deliver(store, "white.cloaked.test", dWhite, true, true);
+        deliver(store, "news.test", dAllowed, false, true);           // allowed write failure: FAILED, not a rule block
+        deliver(store, "broken.upstream.test", dFailed, true, true);
+        deliver(store, "ads.direct.test", dPaused, true, true);
+        deliver(null, dDirect);
+
+        VpnStateStore.StatsSnapshot s = store.getSnapshot();
+        assertTrue(s.ruleBlockAttempts == 6, "attempts include failures, exclude cancel/allow/pause; got " + s.ruleBlockAttempts);
+        assertTrue(s.ruleBlockWrites == 4, "writes only count successful TUN writes; got " + s.ruleBlockWrites);
+        assertTrue(s.ruleBlockWrites == s.rawBlocked, "every raw BLOCKED is a written rule block");
+        assertTrue(s.rawFailed == 4 && s.rawPaused == 1 && s.rawAllowed == 1, "outcomes stay mutually exclusive");
+        assertTrue(s.blocked == 3, "dedup blocked counts unique bursts only; got " + s.blocked);
+        assertTrue("66.6%".equals(VpnStateStore.formatRuleExecutionRate(s.ruleBlockWrites, s.ruleBlockAttempts)),
+                "4/6 => 66.6% (floor)");
+
+        // Logging disabled: no attempt or write recorded.
+        store.setLoggingEnabled(null, false);
+        deliver(store, "ads.direct.test", dDirect, false, true);
+        store.setLoggingEnabled(null, true);
+        assertTrue(store.getSnapshot().ruleBlockAttempts == 6, "disabled logging records no attempts");
+
+        // Concurrent deliveries keep attempts == writes + failures exactly.
+        store.clearLogs();
+        int threads = 8, per = 2000;
+        ExecutorService pool = Executors.newFixedThreadPool(threads);
+        CountDownLatch go = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(threads);
+        for (int t = 0; t < threads; t++) {
+            final int id = t;
+            pool.execute(() -> {
+                try {
+                    go.await();
+                    for (int i = 0; i < per; i++) {
+                        deliver(store, "c" + id + ".ads.direct.test", dDirect, i % 10 != 0, true);
+                        deliver(store, "c" + id + ".news.test", dAllowed, true, true);
+                    }
+                } catch (InterruptedException ignored) {
+                } finally {
+                    done.countDown();
+                }
+            });
+        }
+        go.countDown();
+        assertTrue(done.await(15, TimeUnit.SECONDS), "concurrent deliveries finished");
+        pool.shutdown();
+        VpnStateStore.StatsSnapshot cs = store.getSnapshot();
+        long expectedWrites = (long) threads * (per - per / 10);
+        assertTrue(cs.ruleBlockAttempts == (long) threads * per && cs.ruleBlockWrites == expectedWrites,
+                "concurrent conservation: " + cs.ruleBlockAttempts + "/" + cs.ruleBlockWrites);
+        assertTrue(cs.ruleBlockAttempts - cs.ruleBlockWrites == cs.rawFailed, "failures == attempts - writes");
+
+        // History: day aggregation, ranges sum counts (never average percentages), persistence and legacy files.
+        TimeZone utc = TimeZone.getTimeZone("UTC");
+        long day = 1796378400000L; // 2026-12-04T10:00:00Z
+        long dayMs = 86_400_000L;
+        File dir = Files.createTempDirectory("adshield-w57").toFile();
+        try {
+            StatsHistoryStore hs = new StatsHistoryStore();
+            hs.attachStorageDir(dir);
+            for (int i = 0; i < 10; i++) hs.recordRuleBlock(day - 3 * dayMs, true, utc);         // 3 days ago 10/10
+            for (int i = 0; i < 2; i++) hs.recordRuleBlock(day, i == 0, utc);                     // today 1/2
+            hs.recordRuleBlock(day - 20 * dayMs, false, utc);                                     // 20 days ago 0/1
+            StatsHistoryStore.WindowSummary today = hs.buildSummary(StatsHistoryStore.Range.TODAY, day, utc);
+            StatsHistoryStore.WindowSummary week = hs.buildSummary(StatsHistoryStore.Range.LAST_7_DAYS, day, utc);
+            StatsHistoryStore.WindowSummary month = hs.buildSummary(StatsHistoryStore.Range.LAST_30_DAYS, day, utc);
+            assertTrue(today.ruleBlockAttempts == 2 && today.ruleBlockWrites == 1, "today 1/2");
+            assertTrue(week.ruleBlockAttempts == 12 && week.ruleBlockWrites == 11, "7d sums counts: 11/12");
+            assertTrue(month.ruleBlockAttempts == 13 && month.ruleBlockWrites == 11, "30d sums counts: 11/13");
+            assertTrue("91.6%".equals(VpnStateStore.formatRuleExecutionRate(week.ruleBlockWrites, week.ruleBlockAttempts)),
+                    "aggregate before dividing (not mean of 50% and 100%)");
+            StatsHistoryStore.WindowSummary nextDay = hs.buildSummary(StatsHistoryStore.Range.TODAY, day + dayMs, utc);
+            assertTrue(nextDay.ruleBlockAttempts == 0, "day rollover starts a new bucket");
+
+            assertTrue(hs.saveToDisk(), "save with rule execution lines");
+            StatsHistoryStore reloaded = new StatsHistoryStore();
+            reloaded.attachStorageDir(dir);
+            StatsHistoryStore.WindowSummary r = reloaded.buildSummary(StatsHistoryStore.Range.ALL_TIME, day, utc);
+            assertTrue(r.ruleBlockAttempts == 13 && r.ruleBlockWrites == 11, "restart keeps attempts/writes");
+            assertTrue(new File(dir, "stats_history.txt").length() <= StatsHistoryStore.MAX_STORAGE_BYTES, "within 256 KiB");
+
+            // Legacy V1 file (pre-W5.7): blocked history but no X lines => no samples, never inferred from blocked.
+            File legacyDir = new File(dir, "legacy");
+            assertTrue(legacyDir.mkdir(), "legacy dir");
+            String legacy = "ADSHIELD_STATS_V1\n"
+                    + "D|2026-12-04|40|10|0|0|55|12|0|0|3\n"
+                    + "C|2026-12-04|ad|40\n"
+                    + "X|2026-12-03|5|9\n"      // writes > attempts: rejected
+                    + "X|2026-12-02|-1|0\n";    // negative: rejected
+            Files.write(new File(legacyDir, "stats_history.txt").toPath(), legacy.getBytes(StandardCharsets.UTF_8));
+            StatsHistoryStore old = new StatsHistoryStore();
+            old.attachStorageDir(legacyDir);
+            StatsHistoryStore.WindowSummary ls = old.buildSummary(StatsHistoryStore.Range.ALL_TIME, day, utc);
+            assertTrue(ls.blocked == 40 && ls.ruleBlockAttempts == 0 && ls.ruleBlockWrites == 0,
+                    "legacy history reads blocked but has no rule execution samples");
+            assertTrue("—".equals(VpnStateStore.formatRuleExecutionRate(ls.ruleBlockWrites, ls.ruleBlockAttempts)),
+                    "legacy window shows —, not 100%");
+
+            // Write failure keeps the counters dirty; retry commits them.
+            hs.recordRuleBlock(day, true, utc);
+            File blocker = new File(dir, "stats_history.txt.tmp");
+            assertTrue(blocker.mkdir() && new File(blocker, "x").createNewFile(), "tmp blocker");
+            assertTrue(!hs.saveToDisk() && hs.isDirty(), "failed write keeps state dirty");
+            deleteRecursive(blocker);
+            assertTrue(hs.saveToDisk(), "retry saves");
+            StatsHistoryStore again = new StatsHistoryStore();
+            again.attachStorageDir(dir);
+            assertTrue(again.buildSummary(StatsHistoryStore.Range.ALL_TIME, day, utc).ruleBlockAttempts == 14,
+                    "retried write persisted the new attempt");
+
+            // Clear removes the metric from memory and disk.
+            hs.clear();
+            StatsHistoryStore cleared = new StatsHistoryStore();
+            cleared.attachStorageDir(dir);
+            assertTrue(cleared.buildSummary(StatsHistoryStore.Range.ALL_TIME, day, utc).ruleBlockAttempts == 0,
+                    "clear removes persisted rule execution counts");
+        } finally {
+            deleteRecursive(dir);
+        }
+
+        store.clearLogs();
+        VpnStateStore.StatsSnapshot z = store.getSnapshot();
+        assertTrue(z.ruleBlockAttempts == 0 && z.ruleBlockWrites == 0, "clearLogs resets rule execution counters");
+    }
+
+    private static void deliver(String domain, DnsResolutionCoordinator.Decision d) {
+        VpnStateStore.getInstance().recordDelivery(domain, d.outcome, d.match, d.cacheHit, true, true);
     }
 
     private static void testOrderedFlushAndClear(VpnStateStore store) throws Exception {

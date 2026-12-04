@@ -18,7 +18,7 @@ AdShield is an ultra-lightweight, low-battery, rootless Android local DNS ad & p
    - Strictly **DNS-only split routing**: route ONLY virtual DNS endpoints (`10.111.222.2/32` and `fd00:1:fd00:1:fd00:1:fd00:2/128`) into the TUN interface.
    - **Zero** non-DNS traffic capture; never add `0.0.0.0/0` or `::/0`.
    - **No** full-traffic VPN, HTTPS MITM, or user CA certificate installation.
-   - **TCP boundary (W4 decision)**: Upstream DNS-over-TCP fallback (RFC 1035 §4.2.2) is fully implemented over protected sockets when upstream UDP answers have `TC=1`. Inbound DNS-over-TCP to the virtual TUN IP (`10.111.222.2:53` / `fd00:...2:53`) is **explicitly unsupported** to avoid embedding a userspace TCP stack under the zero-dependency / <=100 KiB APK redline; inbound TCP SYN packets to port 53 receive an immediate `RST+ACK` so clients fail fast without stalling.
+   - **TCP boundary (W4 decision)**: Upstream DNS-over-TCP fallback (RFC 1035 §4.2.2) is fully implemented over protected sockets when upstream UDP answers have `TC=1`. Inbound DNS-over-TCP to the virtual TUN IP (`10.111.222.2:53` / `fd00:...2:53`) is **explicitly unsupported** to avoid embedding a userspace TCP stack under the zero-dependency and APK size redlines; inbound TCP SYN packets to port 53 receive an immediate `RST+ACK` so clients fail fast without stalling.
 3. **Rules & Privacy**:
    - Curated domain rules (1,000–2,000 entries as a reference ceiling, not a quantity KPI); no mega-subscription lists.
    - **Manual-only** rule update check, user-confirmed download, atomic hot-swap, and rollback. **Zero** background rule updates or periodic polling.
@@ -40,7 +40,7 @@ AdShield is an ultra-lightweight, low-battery, rootless Android local DNS ad & p
 
 | Metric | Target | Definition |
 | :--- | :--- | :--- |
-| Signed APK size | `<= 100 KiB` (`102,400 bytes`) | Aligned, v2/v3 signed release APK (`stat -c%s`) |
+| Signed APK size | Ideal `<= 120,000 bytes`; hard limit `<= 153,600 bytes` (150 KiB) since W5.7 ([#25](https://github.com/waydefu/adshield-vpn/issues/25)) | Aligned, v2/v3 signed release APK (`stat -c%s`). CI and release fail above the hard limit; above the ideal they report the excess, which needs a stated reason. W0–W5.6 used `<= 100 KiB` (`102,400 bytes`). |
 | Memory (PSS) | `<= 25 MB` | `dumpsys meminfo com.waydefu.adshield` TOTAL PSS |
 | Idle avg CPU | `<= 0.1%` | `/proc/<pid>/stat` CPU delta over idle window (see [BENCHMARKS.md](BENCHMARKS.md)) |
 | Rule match P99 | `<= 1.0 ms` | 100,000 mixed lookups (`RuleMatchBenchmark`) |

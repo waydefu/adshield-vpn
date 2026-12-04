@@ -96,6 +96,9 @@ public final class StatsHistoryStore {
         public final long paused;
         public final long rawTotal;
         public final long cacheHits;
+        /** Rule block execution counts; zero in days written before W5.7 (never inferred from blocked). */
+        public final long ruleBlockAttempts;
+        public final long ruleBlockWrites;
         public final Map<String, Long> byCategory;
         public final Map<String, Long> byProvider;
         public final List<RankItem> topDomains;
@@ -116,6 +119,8 @@ public final class StatsHistoryStore {
                 long paused,
                 long rawTotal,
                 long cacheHits,
+                long ruleBlockAttempts,
+                long ruleBlockWrites,
                 Map<String, Long> byCategory,
                 Map<String, Long> byProvider,
                 List<RankItem> topDomains,
@@ -134,6 +139,8 @@ public final class StatsHistoryStore {
             this.paused = paused;
             this.rawTotal = rawTotal;
             this.cacheHits = cacheHits;
+            this.ruleBlockAttempts = ruleBlockAttempts;
+            this.ruleBlockWrites = ruleBlockWrites;
             this.byCategory = byCategory;
             this.byProvider = byProvider;
             this.topDomains = topDomains;
@@ -159,6 +166,8 @@ public final class StatsHistoryStore {
         long rawFailed;
         long rawPaused;
         long cacheHits;
+        long ruleBlockAttempts;
+        long ruleBlockWrites;
         final long[] hourlyBlocked = new long[24];
         final long[] hourlyAllowed = new long[24];
         final Map<String, Long> byCategory = new HashMap<>(8);
@@ -181,6 +190,8 @@ public final class StatsHistoryStore {
             c.rawFailed = rawFailed;
             c.rawPaused = rawPaused;
             c.cacheHits = cacheHits;
+            c.ruleBlockAttempts = ruleBlockAttempts;
+            c.ruleBlockWrites = ruleBlockWrites;
             System.arraycopy(hourlyBlocked, 0, c.hourlyBlocked, 0, 24);
             System.arraycopy(hourlyAllowed, 0, c.hourlyAllowed, 0, 24);
             c.byCategory.putAll(byCategory);
@@ -240,6 +251,19 @@ public final class StatsHistoryStore {
         }
         if (cacheHit) {
             b.cacheHits++;
+        }
+        pruneOlderDays(key);
+        mutationSeq++;
+        dirty = true;
+    }
+
+    /** Counts one raw rule block attempt; {@code written} when its response reached the TUN. */
+    public void recordRuleBlock(long nowMs, boolean written, TimeZone tz) {
+        String key = formatDayKey(nowMs, tz);
+        DayBucket b = getOrCreateDay(key);
+        b.ruleBlockAttempts++;
+        if (written) {
+            b.ruleBlockWrites++;
         }
         pruneOlderDays(key);
         mutationSeq++;
@@ -320,6 +344,8 @@ public final class StatsHistoryStore {
         long paused = 0L;
         long rawTotal = 0L;
         long cacheHits = 0L;
+        long ruleBlockAttempts = 0L;
+        long ruleBlockWrites = 0L;
         long[] hourlyBlocked = new long[24];
         long[] hourlyAllowed = new long[24];
 
@@ -340,6 +366,8 @@ public final class StatsHistoryStore {
             paused += b.paused;
             rawTotal += (b.rawBlocked + b.rawAllowed + b.rawFailed + b.rawPaused);
             cacheHits += b.cacheHits;
+            ruleBlockAttempts += b.ruleBlockAttempts;
+            ruleBlockWrites += b.ruleBlockWrites;
 
             mergeMap(catAgg, b.byCategory);
             mergeMap(provAgg, b.byProvider);
@@ -374,6 +402,8 @@ public final class StatsHistoryStore {
                 paused,
                 rawTotal,
                 cacheHits,
+                ruleBlockAttempts,
+                ruleBlockWrites,
                 sortDescMap(catAgg),
                 sortDescMap(provAgg),
                 topN(domAgg, 10, false, true),
@@ -564,6 +594,13 @@ public final class StatsHistoryStore {
                     .append('|').append(b.rawPaused)
                     .append('|').append(b.cacheHits)
                     .append('\n');
+            // Separate 4-field line: readers before W5.7 ignore it and keep the D line format.
+            if (b.ruleBlockAttempts > 0L) {
+                sb.append("X|").append(b.dayKey)
+                        .append('|').append(b.ruleBlockAttempts)
+                        .append('|').append(b.ruleBlockWrites)
+                        .append('\n');
+            }
 
             sb.append("HB|").append(b.dayKey);
             for (int h = 0; h < 24; h++) sb.append('|').append(b.hourlyBlocked[h]);
@@ -644,6 +681,13 @@ public final class StatsHistoryStore {
             } else if ("HA".equals(tag) && p.length == 26) {
                 DayBucket b = getOrCreateDay(dk);
                 for (int h = 0; h < 24; h++) b.hourlyAllowed[h] = Math.max(0L, Long.parseLong(p[2 + h]));
+            } else if ("X".equals(tag) && p.length == 4) {
+                long attempts = Long.parseLong(p[2]);
+                long writes = Long.parseLong(p[3]);
+                if (attempts <= 0L || writes < 0L || writes > attempts) return;
+                DayBucket b = getOrCreateDay(dk);
+                b.ruleBlockAttempts = attempts;
+                b.ruleBlockWrites = writes;
             } else if (p.length == 4) {
                 long v = Long.parseLong(p[3]);
                 if (v <= 0L) return;

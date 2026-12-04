@@ -933,7 +933,8 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         statMetaNote.setText("失敗 " + snap.failed
                 + " · 暫停放行 " + snap.paused
                 + " · 原始封包 " + snap.getRawTotal()
-                + "（以 1.5 秒去重事件計，非廣告展示攔截率）");
+                + "（以 1.5 秒去重事件計，非廣告展示攔截率）\n"
+                + ruleExecutionLine(snap.ruleBlockWrites, snap.ruleBlockAttempts));
 
         // Scope switch & subtitles
         suppressSwitchCallback = true;
@@ -992,6 +993,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
                 + " · 暫停放行 " + summary.paused
                 + " · 快取命中 " + summary.cacheHits
                 + " · 原始封包 " + summary.rawTotal
+                + "\n" + ruleExecutionLine(summary.ruleBlockWrites, summary.ruleBlockAttempts)
                 + "\n保留上限 30 日；來源依規則歸類，非發起 App 歸因，非廣告展示攔截率");
 
         // Provider Donut + Legend
@@ -1497,9 +1499,17 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
                 + "DNS 攔截: " + s.blocked + "\n"
                 + "DNS 放行: " + s.allowed + "\n"
                 + "DNS 攔截比例: " + VpnStateStore.formatBlockRate(s.blocked, s.allowed) + "\n"
-                + "失敗: " + s.failed + " | 暫停放行: " + s.paused + " | 快取命中: " + s.cacheHits + "\n";
+                + "失敗: " + s.failed + " | 暫停放行: " + s.paused + " | 快取命中: " + s.cacheHits + "\n"
+                + ruleExecutionLine(s.ruleBlockWrites, s.ruleBlockAttempts) + "\n";
         copyToClipboard("AdShield Stats Summary", summary);
         Toast.makeText(this, "已複製 30 日統計彙總摘要到剪貼簿", Toast.LENGTH_SHORT).show();
+    }
+
+    /** Raw-query count of local block responses written to the TUN; not an ad blocking rate. */
+    private static String ruleExecutionLine(long writes, long attempts) {
+        return "規則執行成功率 " + VpnStateStore.formatRuleExecutionRate(writes, attempts)
+                + "（寫入 " + writes + "／應攔截 " + attempts + "，失敗 " + (attempts - writes)
+                + "；原始查詢，自 W5.7 起收集，僅代表本機回應寫入）";
     }
 
     private void copyToClipboard(String label, String text) {

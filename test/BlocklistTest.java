@@ -46,7 +46,7 @@ public final class BlocklistTest {
                 "Expected >= 300 structured rules, got " + engine.getActiveRuleCount());
 
         // Block rate formatting checks
-        assertTrue("0%".equals(VpnStateStore.formatBlockRate(0, 0)), "0/0 => 0%");
+        assertTrue("—".equals(VpnStateStore.formatBlockRate(0, 0)), "0/0 => — (no samples)");
         assertTrue("0%".equals(VpnStateStore.formatBlockRate(0, 50)), "0/50 => 0%");
         assertTrue("2.5%".equals(VpnStateStore.formatBlockRate(1, 39)), "1/40 => 2.5%");
         assertTrue("25%".equals(VpnStateStore.formatBlockRate(25, 75)), "25/100 => 25%");

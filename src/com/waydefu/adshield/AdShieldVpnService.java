@@ -437,13 +437,20 @@ public final class AdShieldVpnService extends VpnService {
             DnsResolutionCoordinator.Decision dec,
             VpnStateStore store) {
         boolean wrote = (dec.outcome == VpnStateStore.Outcome.BLOCKED)
-                ? session.writePacket(DnsPacket.buildUdpResponsePacket(req, dec.dnsResponse, dec.dnsResponse.length))
+                ? writeBlockResponse(session, req, dec.dnsResponse)
                 : writeDnsResponseCheckingMtu(session, req, dec.dnsResponse);
-        if (domain != null && (wrote || session.alive.get())) {
-            VpnStateStore.Outcome finalOutcome = wrote ? dec.outcome : VpnStateStore.Outcome.FAILED;
-            BlocklistEngine.MatchResult match = (wrote && dec.outcome == VpnStateStore.Outcome.BLOCKED) ? dec.match : null;
-            store.recordQuery(domain, finalOutcome, match, wrote && dec.cacheHit);
+        store.recordDelivery(domain, dec.outcome, dec.match, dec.cacheHit, wrote, session.alive.get());
+    }
+
+    /** A block response that cannot be built counts as a failed rule block write, not a reader crash. */
+    private boolean writeBlockResponse(VpnSession session, DnsPacket.ParsedUdpPacket req, byte[] dnsResp) {
+        byte[] packet;
+        try {
+            packet = DnsPacket.buildUdpResponsePacket(req, dnsResp, dnsResp.length);
+        } catch (RuntimeException e) {
+            return false;
         }
+        return session.writePacket(packet);
     }
 
     private boolean writeDnsResponseCheckingMtu(VpnSession session, DnsPacket.ParsedUdpPacket req, byte[] dnsResp) {

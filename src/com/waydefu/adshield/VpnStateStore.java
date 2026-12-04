@@ -78,6 +78,10 @@ public final class VpnStateStore {
         public final long rawFailed;
         public final long rawPaused;
         public final long cacheHits;
+        /** Raw queries that the effective policy had to answer with a rule block (direct, custom or CNAME). */
+        public final long ruleBlockAttempts;
+        /** Of those, the queries whose block response was written to the local TUN. */
+        public final long ruleBlockWrites;
         public final List<QueryEntry> recentQueries;
 
         public StatsSnapshot(
@@ -90,6 +94,8 @@ public final class VpnStateStore {
                 long rawFailed,
                 long rawPaused,
                 long cacheHits,
+                long ruleBlockAttempts,
+                long ruleBlockWrites,
                 List<QueryEntry> recentQueries) {
             this.blocked = blocked;
             this.allowed = allowed;
@@ -100,6 +106,8 @@ public final class VpnStateStore {
             this.rawFailed = rawFailed;
             this.rawPaused = rawPaused;
             this.cacheHits = cacheHits;
+            this.ruleBlockAttempts = ruleBlockAttempts;
+            this.ruleBlockWrites = ruleBlockWrites;
             this.recentQueries = recentQueries;
         }
 
@@ -159,6 +167,8 @@ public final class VpnStateStore {
     private long rawFailedCount = 0L;
     private long rawPausedCount = 0L;
     private long cacheHitCount = 0L;
+    private long ruleBlockAttemptCount = 0L;
+    private long ruleBlockWriteCount = 0L;
 
     private final Deque<QueryEntry> recentQueries = new ArrayDeque<>(MAX_LOG_ENTRIES);
     private final LinkedHashMap<String, Long> recentBurstMap = new LinkedHashMap<String, Long>(MAX_DEDUP_KEYS, 0.75f, true) {
@@ -281,9 +291,14 @@ public final class VpnStateStore {
         return (rem + 999L) / 1000L;
     }
 
+    public static final String NO_SAMPLE = "—";
+
     public static String formatBlockRate(long blocked, long allowed) {
         long total = blocked + allowed;
-        if (total <= 0L || blocked <= 0L) {
+        if (total <= 0L) {
+            return NO_SAMPLE;
+        }
+        if (blocked <= 0L) {
             return "0%";
         }
         double pct = (blocked * 100.0) / total;
@@ -291,6 +306,38 @@ public final class VpnStateStore {
             return String.format(Locale.US, "%.1f%%", pct);
         }
         return Math.round(pct) + "%";
+    }
+
+    /**
+     * Rule block execution rate = writes / attempts. Rounds down so any failure stays below 100%.
+     */
+    public static String formatRuleExecutionRate(long writes, long attempts) {
+        if (attempts <= 0L || writes < 0L || writes > attempts) {
+            return NO_SAMPLE;
+        }
+        if (writes == attempts) {
+            return "100%";
+        }
+        long tenths = (writes * 1000L) / attempts;
+        return (tenths / 10L) + "." + (tenths % 10L) + "%";
+    }
+
+    /**
+     * Records the final delivery of one decision. A session closed before or during the write is a
+     * cancellation and records nothing; otherwise a failed write becomes FAILED, and a rule block decision
+     * counts once as a rule block attempt.
+     */
+    public void recordDelivery(
+            String domain,
+            Outcome decided,
+            BlocklistEngine.MatchResult match,
+            boolean cacheHit,
+            boolean wrote,
+            boolean sessionAlive) {
+        if (domain == null || decided == null || (!wrote && !sessionAlive)) return;
+        boolean ruleBlock = decided == Outcome.BLOCKED;
+        recordQuery(domain, wrote ? decided : Outcome.FAILED, (wrote && ruleBlock) ? match : null,
+                wrote && cacheHit, ruleBlock, System.currentTimeMillis(), TimeZone.getDefault());
     }
 
     public void recordQuery(String domain, Outcome outcome) {
@@ -313,6 +360,18 @@ public final class VpnStateStore {
             Outcome outcome,
             BlocklistEngine.MatchResult match,
             boolean cacheHit,
+            long nowMs,
+            TimeZone tz) {
+        recordQuery(domain, outcome, match, cacheHit, false, nowMs, tz);
+    }
+
+    /** {@code ruleBlockAttempt} marks a rule block decision; its write succeeded iff outcome is BLOCKED. */
+    public void recordQuery(
+            String domain,
+            Outcome outcome,
+            BlocklistEngine.MatchResult match,
+            boolean cacheHit,
+            boolean ruleBlockAttempt,
             long nowMs,
             TimeZone tz) {
         if (outcome == null || !loggingEnabled.get()) return;
@@ -338,6 +397,12 @@ public final class VpnStateStore {
                 cacheHitCount++;
             }
             historyStore.recordRaw(nowMs, outcome, cacheHit, effectiveTz);
+            if (ruleBlockAttempt) {
+                boolean written = outcome == Outcome.BLOCKED;
+                ruleBlockAttemptCount++;
+                if (written) ruleBlockWriteCount++;
+                historyStore.recordRuleBlock(nowMs, written, effectiveTz);
+            }
 
             Long prev = recentBurstMap.get(dedupKey);
             if (prev == null || (nowMs - prev) >= BURST_DEDUP_WINDOW_MS || nowMs < prev) {
@@ -380,6 +445,8 @@ public final class VpnStateStore {
                     rawFailedCount,
                     rawPausedCount,
                     cacheHitCount,
+                    ruleBlockAttemptCount,
+                    ruleBlockWriteCount,
                     new ArrayList<>(recentQueries));
         }
     }
@@ -458,6 +525,8 @@ public final class VpnStateStore {
             rawFailedCount = 0L;
             rawPausedCount = 0L;
             cacheHitCount = 0L;
+            ruleBlockAttemptCount = 0L;
+            ruleBlockWriteCount = 0L;
             pendingWritesSinceFlush = 0;
             consecutiveFlushFailures = 0;
             historyStore.clearInMemoryAndAdvanceEpoch();

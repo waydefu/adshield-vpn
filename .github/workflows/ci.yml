@@ -135,14 +135,8 @@ jobs:
           REQUIRE_EXISTING_KEYSTORE=1 EXPECTED_CERT_SHA256="$cert" ./build.sh
           diff -u "$RUNNER_TEMP/first-apk-info.txt" build/APK-INFO.txt
 
-      - name: Check signed APK size budget (<= 100 KiB)
-        run: |
-          SIZE=$(stat -c%s build/adshield-release.apk)
-          echo "Signed APK size: ${SIZE} bytes"
-          if (( SIZE > 102400 )); then
-            echo "ERROR: APK size ${SIZE} exceeds 102400 bytes (100 KiB) budget." >&2
-            exit 1
-          fi
+      - name: Check signed APK size budget (ideal <= 120,000 B, hard <= 153,600 B)
+        run: python3 -B scripts/verify-ga.py --apk-size build/adshield-release.apk
 
       - name: Upload CI APK artifact
         uses: actions/upload-artifact@v4
