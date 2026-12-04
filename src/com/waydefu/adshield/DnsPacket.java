@@ -17,7 +17,14 @@ public final class DnsPacket {
     public static final int PROTO_UDP = 17;
     public static final int DNS_PORT = 53;
     public static final int TYPE_CNAME = 5;
+    public static final int TYPE_SOA = 6;
     public static final int TYPE_OPT = 41;
+    public static final int RCODE_NOERROR = 0;
+    public static final int RCODE_FORMERR = 1;
+    public static final int RCODE_SERVFAIL = 2;
+    public static final int RCODE_NXDOMAIN = 3;
+    public static final int RCODE_NOTIMP = 4;
+    public static final int RCODE_REFUSED = 5;
     public static final int MAX_NAME_JUMPS = 16;
     public static final int MAX_CNAME_HOPS = 16;
 
@@ -261,6 +268,207 @@ public final class DnsPacket {
         return (dns != null && dns.length >= 12) ? (dns[3] & 0x0F) : -1;
     }
 
+    public static boolean isErrorRcode(byte[] dns) {
+        int rcode = getRcode(dns);
+        return rcode != RCODE_NOERROR && rcode != RCODE_NXDOMAIN;
+    }
+
+    /**
+     * Builds a safe cache & in-flight coalescing key that isolates RD, CD, AD, and EDNS0 (DO bit & UDP size).
+     * Returns null when the query carries unknown EDNS options (e.g. ECS/COOKIE), non-zero Opcode,
+     * multiple questions, non-empty answer/authority, or non-OPT additional records (e.g. TSIG),
+     * forcing the caller to bypass cache and coalescing safely.
+     */
+    public static String extractQueryCacheKey(byte[] dnsQuery) {
+        if (dnsQuery == null || dnsQuery.length < 13) return null;
+        if ((dnsQuery[2] & 0x80) != 0) return null; // must be query (QR=0)
+        if ((dnsQuery[2] & 0x78) != 0) return null; // only standard QUERY (Opcode=0)
+        if (u16(dnsQuery, 4) != 1 || u16(dnsQuery, 6) != 0 || u16(dnsQuery, 8) != 0) return null;
+        int arCount = u16(dnsQuery, 10);
+        if (arCount > 1) return null;
+
+        QueryInfo qi = parseDnsQuestion(dnsQuery);
+        if (qi == null) return null;
+
+        String ednsTag;
+        if (arCount == 0) {
+            if (qi.questionEndOffset != dnsQuery.length) return null;
+            ednsTag = "0";
+        } else {
+            int pos = qi.questionEndOffset;
+            // RFC 6891 OPT pseudo-RR: root name (0x00), TYPE=41, UDP size (2), extRcode (1), ver=0 (1), Z (2), rdlen=0 (2)
+            if (pos + 11 != dnsQuery.length) return null;
+            if (dnsQuery[pos] != 0) return null;
+            if (u16(dnsQuery, pos + 1) != TYPE_OPT) return null;
+            int udpSize = u16(dnsQuery, pos + 3);
+            int ednsVer = dnsQuery[pos + 6] & 0xFF;
+            int zFlags = u16(dnsQuery, pos + 7);
+            int rdLen = u16(dnsQuery, pos + 9);
+            // Unknown EDNS version, non-zero unknown Z bits, or any EDNS option (ECS/COOKIE/etc.) -> skip cache/coalesce
+            if (ednsVer != 0 || (zFlags & 0x7FFF) != 0 || rdLen != 0) return null;
+            boolean doBit = (zFlags & 0x8000) != 0;
+            ednsTag = (doBit ? "e1_" : "e0_") + udpSize;
+        }
+
+        boolean rd = (dnsQuery[2] & 0x01) != 0;
+        boolean ad = (dnsQuery[3] & 0x20) != 0;
+        boolean cd = (dnsQuery[3] & 0x10) != 0;
+        return qi.domain + ':' + qi.qType + ':' + qi.qClass + ':'
+                + (rd ? '1' : '0') + (cd ? '1' : '0') + (ad ? '1' : '0') + ':' + ednsTag;
+    }
+
+    /**
+     * Validates an upstream DNS response against the original query (RFC 1035 / 5452 / 7766 / 7858 / 8484):
+     * TXID, QR=1, matching Opcode, matching Question (case-insensitive QNAME, exact QTYPE/QCLASS),
+     * and complete well-formed RR boundaries (when not truncated).
+     */
+    public static boolean validateResponseMatchesQuery(byte[] query, byte[] response) {
+        if (query == null || query.length < 12 || response == null || response.length < 12) return false;
+        if (response[0] != query[0] || response[1] != query[1]) return false;
+        if ((response[2] & 0x80) == 0) return false; // QR must be 1
+        if ((response[2] & 0x78) != (query[2] & 0x78)) return false; // Opcode must match
+
+        int qQd = u16(query, 4);
+        int rQd = u16(response, 4);
+        int rAn = u16(response, 6);
+        int rNs = u16(response, 8);
+        int rAr = u16(response, 10);
+        int rcode = response[3] & 0x0F;
+
+        int pos = 12;
+        if (qQd == 1) {
+            QueryInfo qInfo = parseDnsQuestion(query);
+            if (qInfo == null) return false;
+            if (rQd == 1) {
+                int[] endPos = new int[1];
+                String rName = decodeDnsName(response, 12, endPos, true);
+                int qEnd = endPos[0];
+                if (rName == null || rName.isEmpty() || qEnd + 4 > response.length) return false;
+                int rType = u16(response, qEnd);
+                int rClass = u16(response, qEnd + 2);
+                if (!qInfo.domain.equals(rName) || qInfo.qType != rType || qInfo.qClass != rClass) {
+                    return false;
+                }
+                pos = qEnd + 4;
+            } else if (rQd == 0 && (rcode == RCODE_FORMERR || rcode == RCODE_SERVFAIL
+                    || rcode == RCODE_NOTIMP || rcode == RCODE_REFUSED) && rAn == 0 && rNs == 0) {
+                pos = 12;
+            } else {
+                return false;
+            }
+        } else {
+            if (rQd != qQd) return false;
+            pos = skipQuestions(response, 12, rQd);
+            if (pos < 0) return false;
+        }
+
+        if (isTruncatedResponse(response)) {
+            return true;
+        }
+        return validateAllResourceRecords(response, pos, rAn + rNs + rAr);
+    }
+
+    private static boolean validateAllResourceRecords(byte[] dns, int startPos, int rrCount) {
+        int pos = startPos;
+        int[] nextPos = new int[1];
+        for (int i = 0; i < rrCount; i++) {
+            if (pos >= dns.length) return false;
+            if (decodeDnsName(dns, pos, nextPos, true) == null) return false;
+            pos = nextPos[0];
+            if (pos + 10 > dns.length) return false;
+            int rdLen = u16(dns, pos + 8);
+            pos += 10 + rdLen;
+            if (pos > dns.length) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Computes the RFC 1035 / RFC 2181 / RFC 2308 cacheable TTL in seconds for a validated DNS response.
+     * Returns 0 if the response MUST NOT be cached (TTL=0, truncated, error RCODE, malformed,
+     * or negative response lacking a valid Authority SOA record with positive TTL/MINIMUM).
+     */
+    public static int extractCacheTtlSeconds(byte[] dns) {
+        if (dns == null || dns.length < 12 || isTruncatedResponse(dns)) return 0;
+        int rcode = getRcode(dns);
+        if (rcode != RCODE_NOERROR && rcode != RCODE_NXDOMAIN) return 0;
+
+        int qdCount = u16(dns, 4);
+        int anCount = u16(dns, 6);
+        int nsCount = u16(dns, 8);
+        int arCount = u16(dns, 10);
+        int pos = skipQuestions(dns, 12, qdCount);
+        if (pos < 0 || !validateAllResourceRecords(dns, pos, anCount + nsCount + arCount)) return 0;
+
+        int[] nextPos = new int[1];
+        boolean isNegative = (rcode == RCODE_NXDOMAIN) || (anCount == 0);
+        if (!isNegative) {
+            long minTtl = Long.MAX_VALUE;
+            for (int i = 0; i < anCount; i++) {
+                if (decodeDnsName(dns, pos, nextPos, true) == null) return 0;
+                pos = nextPos[0];
+                int rrType = u16(dns, pos);
+                long ttl = u32(dns, pos + 4);
+                int rdLen = u16(dns, pos + 8);
+                if (rrType != TYPE_OPT && ttl < minTtl) {
+                    minTtl = ttl;
+                }
+                pos += 10 + rdLen;
+            }
+            if (minTtl == Long.MAX_VALUE || minTtl <= 0L) return 0;
+            return (int) Math.min(minTtl, Integer.MAX_VALUE);
+        }
+
+        // RFC 2308 §5: Negative cache TTL = min(SOA RR TTL, SOA RDATA MINIMUM, any CNAME Answer TTL).
+        long minAnswerTtl = Long.MAX_VALUE;
+        for (int i = 0; i < anCount; i++) {
+            if (decodeDnsName(dns, pos, nextPos, true) == null) return 0;
+            pos = nextPos[0];
+            int rrType = u16(dns, pos);
+            long rrTtl = u32(dns, pos + 4);
+            int rdLen = u16(dns, pos + 8);
+            if (rrType != TYPE_OPT && rrTtl < minAnswerTtl) {
+                minAnswerTtl = rrTtl;
+            }
+            pos += 10 + rdLen;
+        }
+
+        // No valid SOA in Authority -> do not cache negative response.
+        long minNegTtl = Long.MAX_VALUE;
+        for (int i = 0; i < nsCount; i++) {
+            if (decodeDnsName(dns, pos, nextPos, true) == null) return 0;
+            pos = nextPos[0];
+            int rrType = u16(dns, pos);
+            long rrTtl = u32(dns, pos + 4);
+            int rdLen = u16(dns, pos + 8);
+            int rdataPos = pos + 10;
+            int rdataEnd = rdataPos + rdLen;
+            if (rrType == TYPE_SOA) {
+                long soaMin = parseSoaMinimum(dns, rdataPos, rdataEnd);
+                if (soaMin >= 0L) {
+                    long effective = Math.min(rrTtl, soaMin);
+                    if (effective < minNegTtl) {
+                        minNegTtl = effective;
+                    }
+                }
+            }
+            pos = rdataEnd;
+        }
+        if (minNegTtl == Long.MAX_VALUE) return 0;
+        long finalNegTtl = Math.min(minNegTtl, minAnswerTtl);
+        if (finalNegTtl <= 0L) return 0;
+        return (int) Math.min(finalNegTtl, Integer.MAX_VALUE);
+    }
+
+    private static long parseSoaMinimum(byte[] dns, int rdataPos, int rdataEnd) {
+        int[] endOut = new int[1];
+        if (decodeDnsName(dns, rdataPos, endOut, true) == null || endOut[0] > rdataEnd) return -1L;
+        if (decodeDnsName(dns, endOut[0], endOut, true) == null) return -1L;
+        int fixedPos = endOut[0];
+        if (fixedPos + 20 != rdataEnd) return -1L;
+        return u32(dns, fixedPos + 16);
+    }
+
     /**
      * Extracts up to MAX_CNAME_HOPS CNAME target hostnames from the Answer section of a DNS response.
      * Compression-loop and bounds safe.
@@ -329,6 +537,29 @@ public final class DnsPacket {
     }
 
     /**
+     * Clones a cached or coalesced DNS response, rewrites Transaction ID, restores the caller's original
+     * Question QNAME wire casing (RFC 5452 / 0x20 compatibility), and decrements TTLs across
+     * Answer/Authority/Additional RRs (never modifying EDNS OPT type 41 per RFC 6891).
+     */
+    public static byte[] rewriteResponseForQuery(byte[] cached, byte[] originalQuery, int elapsedSec) {
+        byte tx0 = (originalQuery != null && originalQuery.length >= 2) ? originalQuery[0] : cached[0];
+        byte tx1 = (originalQuery != null && originalQuery.length >= 2) ? originalQuery[1] : cached[1];
+        byte[] copy = rewriteTxIdAndDecrementTtl(cached, tx0, tx1, elapsedSec);
+        if (originalQuery != null && originalQuery.length >= 17 && copy.length >= 17
+                && u16(originalQuery, 4) == 1 && u16(copy, 4) == 1) {
+            QueryInfo qOrig = parseDnsQuestion(originalQuery);
+            QueryInfo qCopy = parseDnsQuestion(copy);
+            if (qOrig != null && qCopy != null
+                    && qOrig.questionEndOffset == qCopy.questionEndOffset
+                    && qOrig.domain.equals(qCopy.domain)
+                    && qOrig.qType == qCopy.qType && qOrig.qClass == qCopy.qClass) {
+                System.arraycopy(originalQuery, 12, copy, 12, qOrig.questionEndOffset - 12);
+            }
+        }
+        return copy;
+    }
+
+    /**
      * Clones a cached DNS response, sets Transaction ID, and decrements TTLs across Answer/Authority/Additional RRs
      * (never modifying EDNS OPT type 41 pseudo-RR TTL field per RFC 6891).
      */
@@ -353,7 +584,7 @@ public final class DnsPacket {
             if (pos + 10 + rdLen > copy.length) break;
             if (rrType != TYPE_OPT) {
                 long ttl = u32(copy, pos + 4);
-                long updated = Math.max(1L, ttl - elapsedSec);
+                long updated = Math.max(0L, ttl - elapsedSec);
                 writeU32(copy, pos + 4, updated);
             }
             pos += 10 + rdLen;
@@ -373,26 +604,18 @@ public final class DnsPacket {
     }
 
     public static byte[] buildNxDomainResponse(byte[] query) {
-        QueryInfo qi = parseDnsQuestion(query);
-        int questionEnd = (qi != null) ? qi.questionEndOffset : query.length;
-        if (questionEnd < 12 || questionEnd > query.length) {
-            questionEnd = Math.min(query.length, 12);
-        }
-        byte[] resp = new byte[questionEnd];
-        resp[0] = query[0];
-        resp[1] = query[1];
-        int rdBit = query[2] & 0x01;
-        resp[2] = (byte) (0x80 | rdBit);
-        resp[3] = (byte) 0x83; // RA=1, RCODE=3 (NXDOMAIN)
-        resp[4] = 0;
-        resp[5] = (byte) (questionEnd > 12 ? 1 : 0);
-        if (questionEnd > 12) {
-            System.arraycopy(query, 12, resp, 12, questionEnd - 12);
-        }
-        return resp;
+        return buildHeaderAndQuestionResponse(query, 0x80, 0x80 | RCODE_NXDOMAIN);
+    }
+
+    public static byte[] buildServFailResponse(byte[] query) {
+        return buildHeaderAndQuestionResponse(query, 0x80, 0x80 | RCODE_SERVFAIL);
     }
 
     public static byte[] buildTruncatedResponse(byte[] query) {
+        return buildHeaderAndQuestionResponse(query, 0x82, 0x80);
+    }
+
+    private static byte[] buildHeaderAndQuestionResponse(byte[] query, int flags2Mask, int flags3) {
         QueryInfo qi = parseDnsQuestion(query);
         int questionEnd = (qi != null) ? qi.questionEndOffset : query.length;
         if (questionEnd < 12 || questionEnd > query.length) {
@@ -401,9 +624,9 @@ public final class DnsPacket {
         byte[] resp = new byte[questionEnd];
         resp[0] = query[0];
         resp[1] = query[1];
-        int rdBit = query[2] & 0x01;
-        resp[2] = (byte) (0x82 | rdBit); // QR=1, TC=1, RD copied
-        resp[3] = (byte) 0x80; // RA=1, RCODE=0
+        int opAndRd = query[2] & 0x79; // preserve Opcode and RD
+        resp[2] = (byte) (flags2Mask | opAndRd);
+        resp[3] = (byte) flags3;
         resp[4] = 0;
         resp[5] = (byte) (questionEnd > 12 ? 1 : 0);
         if (questionEnd > 12) {
