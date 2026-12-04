@@ -1,0 +1,19 @@
+name: 功能建議 / Feature Request
+description: 提出新功能構想或操作體驗優化建議
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: 使用情境與需求 / Problem or Use Case
+      description: 說明你希望解決什麼日常痛點
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 建議做法 / Proposed Solution
+      description: 請考量 AdShield 的「極輕量、低耗電、最小權限」核心原則
+    validations:
+      required: false

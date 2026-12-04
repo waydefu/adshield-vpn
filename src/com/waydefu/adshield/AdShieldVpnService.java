@@ -1,0 +1,458 @@
+package com.waydefu.adshield;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.net.VpnService;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.ParcelFileDescriptor;
+import android.service.quicksettings.TileService;
+import android.util.Log;
+
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * DNS-only local VpnService.
+ * Routes ONLY virtual DNS IPs (/32 and /128) through TUN so app data traffic bypasses VPN completely.
+ */
+public final class AdShieldVpnService extends VpnService {
+
+    private static final String TAG = "AdShieldVpn";
+
+    public static final String ACTION_START = "com.waydefu.adshield.ACTION_START";
+    public static final String ACTION_STOP = "com.waydefu.adshield.ACTION_STOP";
+    public static final String ACTION_PAUSE_60S = "com.waydefu.adshield.ACTION_PAUSE_60S";
+    public static final String ACTION_RESUME = "com.waydefu.adshield.ACTION_RESUME";
+    public static final String ACTION_RECONFIGURE = "com.waydefu.adshield.ACTION_RECONFIGURE";
+
+    private static final String VIRTUAL_IPV4 = "10.111.222.1";
+    private static final String VIRTUAL_DNS_V4 = "10.111.222.2";
+    private static final String VIRTUAL_IPV6 = "fd00:1:fd00:1:fd00:1:fd00:1";
+    private static final String VIRTUAL_DNS_V6 = "fd00:1:fd00:1:fd00:1:fd00:2";
+
+    private static final String[] UPSTREAM_DNS = new String[]{"1.1.1.1", "8.8.8.8"};
+    private static final int UPSTREAM_TIMEOUT_MS = 1800;
+
+    private static final String CHANNEL_ID = "adshield_vpn_channel";
+    private static final int NOTIF_ID = 1001;
+
+    private final AtomicBoolean active = new AtomicBoolean(false);
+    private final Object tunWriteLock = new Object();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+
+    private volatile ParcelFileDescriptor tunInterface;
+    private volatile FileOutputStream tunOut;
+    private Thread readerThread;
+    private ExecutorService dnsExecutor;
+
+    private final Runnable pauseExpiryTick = new Runnable() {
+        @Override
+        public void run() {
+            if (!active.get()) return;
+            VpnStateStore store = VpnStateStore.getInstance();
+            if (store.isPaused()) {
+                updateNotification();
+                store.notifyNow();
+                mainHandler.postDelayed(this, 1000);
+            } else {
+                updateNotification();
+                store.notifyNow();
+            }
+        }
+    };
+
+    public static void startService(Context context) {
+        Intent i = new Intent(context, AdShieldVpnService.class);
+        i.setAction(ACTION_START);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.startForegroundService(i);
+        } else {
+            context.startService(i);
+        }
+    }
+
+    public static void stopService(Context context) {
+        Intent i = new Intent(context, AdShieldVpnService.class);
+        i.setAction(ACTION_STOP);
+        context.startService(i);
+    }
+
+    public static void reconfigureIfRunning(Context context) {
+        if (!VpnStateStore.getInstance().isRunning()) return;
+        Intent i = new Intent(context, AdShieldVpnService.class);
+        i.setAction(ACTION_RECONFIGURE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.startForegroundService(i);
+        } else {
+            context.startService(i);
+        }
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        BlocklistEngine.getInstance().ensureInitialized(this);
+        createNotificationChannel();
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        BlocklistEngine.getInstance().ensureInitialized(this);
+        String action = (intent != null && intent.getAction() != null) ? intent.getAction() : ACTION_START;
+
+        switch (action) {
+            case ACTION_STOP:
+                stopVpn();
+                stopSelf();
+                return START_NOT_STICKY;
+
+            case ACTION_PAUSE_60S:
+                if (active.get()) {
+                    VpnStateStore.getInstance().pauseForMillis(60_000L);
+                    mainHandler.removeCallbacks(pauseExpiryTick);
+                    mainHandler.postDelayed(pauseExpiryTick, 1000);
+                    updateNotification();
+                }
+                return START_STICKY;
+
+            case ACTION_RESUME:
+                if (active.get()) {
+                    VpnStateStore.getInstance().resumeNow();
+                    mainHandler.removeCallbacks(pauseExpiryTick);
+                    updateNotification();
+                }
+                return START_STICKY;
+
+            case ACTION_RECONFIGURE:
+                if (active.get()) {
+                    stopVpnInternal(false);
+                    startVpn();
+                }
+                return START_STICKY;
+
+            case ACTION_START:
+            default:
+                startVpn();
+                return START_STICKY;
+        }
+    }
+
+    private void startVpn() {
+        startAsForeground();
+        if (active.get() && tunInterface != null) {
+            updateNotification();
+            return;
+        }
+
+        Builder builder = new Builder();
+        builder.setSession("AdShield DNS");
+        builder.setMtu(1500);
+        builder.setBlocking(true);
+
+        // Route ONLY virtual DNS IPv4/IPv6 addresses into TUN; all normal app traffic stays direct.
+        builder.addAddress(VIRTUAL_IPV4, 32);
+        builder.addDnsServer(VIRTUAL_DNS_V4);
+        builder.addRoute(VIRTUAL_DNS_V4, 32);
+
+        try {
+            builder.addAddress(VIRTUAL_IPV6, 128);
+            builder.addDnsServer(VIRTUAL_DNS_V6);
+            builder.addRoute(VIRTUAL_DNS_V6, 128);
+        } catch (Throwable t) {
+            Log.w(TAG, "IPv6 virtual DNS setup skipped: " + t.getMessage());
+        }
+
+        BlocklistEngine engine = BlocklistEngine.getInstance();
+        boolean singleAppMode = engine.isSingleAppMode();
+        String targetPkg = engine.getTargetPackage();
+        boolean appliedSingleApp = false;
+        if (singleAppMode && !targetPkg.isEmpty()) {
+            try {
+                builder.addAllowedApplication(targetPkg);
+                appliedSingleApp = true;
+            } catch (Exception e) {
+                Log.w(TAG, "Target package not found (" + targetPkg + "), falling back to system-wide: " + e.getMessage());
+            }
+        }
+        if (!appliedSingleApp) {
+            try {
+                builder.addDisallowedApplication(getPackageName());
+            } catch (Exception ignored) {
+            }
+        }
+
+        ParcelFileDescriptor pfd;
+        try {
+            pfd = builder.establish();
+        } catch (Throwable t) {
+            Log.e(TAG, "Failed to establish VPN interface", t);
+            stopVpn();
+            stopSelf();
+            return;
+        }
+
+        if (pfd == null) {
+            Log.e(TAG, "VPN establish returned null (permission missing or revoked)");
+            stopVpn();
+            stopSelf();
+            return;
+        }
+
+        tunInterface = pfd;
+        tunOut = new FileOutputStream(pfd.getFileDescriptor());
+        active.set(true);
+        VpnStateStore.getInstance().setRunning(true);
+        requestTileSync();
+
+        dnsExecutor = Executors.newFixedThreadPool(8);
+        readerThread = new Thread(this::runTunReadLoop, "AdShield-TunReader");
+        readerThread.start();
+        updateNotification();
+        Log.i(TAG, "AdShield VPN started (singleApp=" + appliedSingleApp + ", target=" + targetPkg + ")");
+    }
+
+    private void runTunReadLoop() {
+        ParcelFileDescriptor localPfd = tunInterface;
+        if (localPfd == null) return;
+
+        byte[] buffer = new byte[4096];
+        try (FileInputStream in = new FileInputStream(localPfd.getFileDescriptor())) {
+            while (active.get()) {
+                int len = in.read(buffer);
+                if (len <= 0) {
+                    if (!active.get()) break;
+                    continue;
+                }
+                final DnsPacket.ParsedUdpPacket req = DnsPacket.parseIncomingDns(buffer, len);
+                if (req == null) {
+                    continue;
+                }
+                handleDnsRequest(req);
+            }
+        } catch (IOException e) {
+            if (active.get()) {
+                Log.w(TAG, "TUN read loop ended: " + e.getMessage());
+            }
+        }
+    }
+
+    private void handleDnsRequest(final DnsPacket.ParsedUdpPacket req) {
+        final String domain = req.queryDomain;
+        final VpnStateStore store = VpnStateStore.getInstance();
+        final boolean paused = store.isPaused();
+
+        if (domain != null && !paused && BlocklistEngine.getInstance().shouldBlock(domain)) {
+            byte[] nx = DnsPacket.buildNxDomainResponse(req.dnsPayload);
+            byte[] respPkt = DnsPacket.buildUdpResponsePacket(req, nx, nx.length);
+            writeToTun(respPkt);
+            store.recordQuery(domain, true);
+            return;
+        }
+
+        ExecutorService exec = dnsExecutor;
+        if (exec == null || exec.isShutdown()) return;
+
+        exec.execute(() -> {
+            byte[] upstreamResp = forwardToUpstream(req.dnsPayload);
+            if (upstreamResp != null && upstreamResp.length >= 12) {
+                byte[] respPkt = DnsPacket.buildUdpResponsePacket(req, upstreamResp, upstreamResp.length);
+                writeToTun(respPkt);
+            }
+            if (domain != null) {
+                store.recordQuery(domain, false);
+            }
+        });
+    }
+
+    private byte[] forwardToUpstream(byte[] dnsQuery) {
+        for (String server : UPSTREAM_DNS) {
+            try (DatagramSocket socket = new DatagramSocket()) {
+                if (!protect(socket)) {
+                    Log.w(TAG, "protect(socket) returned false");
+                }
+                socket.setSoTimeout(UPSTREAM_TIMEOUT_MS);
+                InetAddress addr = InetAddress.getByName(server);
+                DatagramPacket sendPkt = new DatagramPacket(dnsQuery, dnsQuery.length, addr, DnsPacket.DNS_PORT);
+                socket.send(sendPkt);
+
+                byte[] recvBuf = new byte[4096];
+                DatagramPacket recvPkt = new DatagramPacket(recvBuf, recvBuf.length);
+                socket.receive(recvPkt);
+
+                byte[] result = new byte[recvPkt.getLength()];
+                System.arraycopy(recvBuf, 0, result, 0, recvPkt.getLength());
+                return result;
+            } catch (IOException ignored) {
+                // Fall through to backup upstream DNS
+            }
+        }
+        return null;
+    }
+
+    private void writeToTun(byte[] packet) {
+        FileOutputStream out = tunOut;
+        if (out == null || !active.get()) return;
+        synchronized (tunWriteLock) {
+            try {
+                out.write(packet);
+            } catch (IOException e) {
+                if (active.get()) {
+                    Log.w(TAG, "TUN write failed: " + e.getMessage());
+                }
+            }
+        }
+    }
+
+    private void stopVpn() {
+        stopVpnInternal(true);
+    }
+
+    private void stopVpnInternal(boolean clearForeground) {
+        active.set(false);
+        mainHandler.removeCallbacks(pauseExpiryTick);
+
+        ParcelFileDescriptor pfd = tunInterface;
+        tunInterface = null;
+        tunOut = null;
+        if (pfd != null) {
+            try {
+                pfd.close();
+            } catch (IOException ignored) {
+            }
+        }
+        if (readerThread != null) {
+            readerThread.interrupt();
+            readerThread = null;
+        }
+        if (dnsExecutor != null) {
+            dnsExecutor.shutdownNow();
+            dnsExecutor = null;
+        }
+        if (clearForeground) {
+            VpnStateStore.getInstance().setRunning(false);
+            requestTileSync();
+            try {
+                stopForeground(STOP_FOREGROUND_REMOVE);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    @Override
+    public void onRevoke() {
+        Log.i(TAG, "VPN permission revoked by system");
+        stopVpn();
+        stopSelf();
+        super.onRevoke();
+    }
+
+    @Override
+    public void onDestroy() {
+        stopVpn();
+        super.onDestroy();
+    }
+
+    private void startAsForeground() {
+        Notification notification = buildNotification();
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        } else {
+            startForeground(NOTIF_ID, notification);
+        }
+    }
+
+    private void updateNotification() {
+        if (!active.get()) return;
+        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        if (nm != null) {
+            nm.notify(NOTIF_ID, buildNotification());
+        }
+    }
+
+    private Notification buildNotification() {
+        VpnStateStore store = VpnStateStore.getInstance();
+        BlocklistEngine engine = BlocklistEngine.getInstance();
+        boolean paused = store.isPaused();
+        boolean singleApp = engine.isSingleAppMode();
+        long blocked = store.getBlockedCount();
+
+        String title;
+        String text;
+        if (paused) {
+            title = "AdShield 暫停放行中（剩餘 " + store.getPauseRemainingSeconds() + " 秒）";
+            text = "廣告暫時放行，倒數結束後自動恢復攔截";
+        } else {
+            title = singleApp ? "AdShield 保護中 · " + engine.getTargetPackage() : "AdShield 全機廣告攔截中";
+            text = "已攔截 " + blocked + " 次廣告請求 · 低耗電 DNS 過濾";
+        }
+
+        Intent openIntent = new Intent(this, MainActivity.class);
+        openIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent contentPi = PendingIntent.getActivity(
+                this, 0, openIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        Intent stopIntent = new Intent(this, AdShieldVpnService.class).setAction(ACTION_STOP);
+        PendingIntent stopPi = PendingIntent.getService(
+                this, 1, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        Notification.Builder nb = new Notification.Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_tile_shield)
+                .setContentTitle(title)
+                .setContentText(text)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setContentIntent(contentPi);
+
+        if (paused) {
+            Intent resumeIntent = new Intent(this, AdShieldVpnService.class).setAction(ACTION_RESUME);
+            PendingIntent resumePi = PendingIntent.getService(
+                    this, 2, resumeIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            nb.addAction(new Notification.Action.Builder(null, "立即恢復", resumePi).build());
+        } else {
+            Intent pauseIntent = new Intent(this, AdShieldVpnService.class).setAction(ACTION_PAUSE_60S);
+            PendingIntent pausePi = PendingIntent.getService(
+                    this, 2, pauseIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            nb.addAction(new Notification.Action.Builder(null, "暫停 60 秒", pausePi).build());
+        }
+        nb.addAction(new Notification.Action.Builder(null, "關閉", stopPi).build());
+
+        return nb.build();
+    }
+
+    private void createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationChannel ch = new NotificationChannel(
+                    CHANNEL_ID,
+                    getString(R.string.notif_channel_name),
+                    NotificationManager.IMPORTANCE_LOW);
+            ch.setDescription(getString(R.string.notif_channel_desc));
+            ch.setShowBadge(false);
+            NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            if (nm != null) {
+                nm.createNotificationChannel(ch);
+            }
+        }
+    }
+
+    private void requestTileSync() {
+        try {
+            TileService.requestListeningState(this, new ComponentName(this, AdShieldTileService.class));
+        } catch (Throwable ignored) {
+        }
+    }
+}

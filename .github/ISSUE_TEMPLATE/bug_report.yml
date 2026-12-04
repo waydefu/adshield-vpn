@@ -1,0 +1,47 @@
+name: Bug 回報 / Bug Report
+description: 回報 App 閃退、VPN 連線異常、耗電異常或 UI 顯示問題
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: 問題描述 / Description
+      description: 請簡述遇到的問題與預期行為
+      placeholder: 開啟攔截後發生……
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: AdShield 版本 / App Version
+      placeholder: 例如 v1.0.0
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: 裝置與 Android 版本 / Device & OS
+      placeholder: 例如 POCO F8 Ultra / Android 16 (HyperOS)
+    validations:
+      required: true
+  - type: dropdown
+    id: private_dns
+    attributes:
+      label: 系統「私人 DNS」設定狀態
+      options:
+        - 關閉 (Off)
+        - 自動 (Automatic)
+        - 已指定主機名稱 (Hostname)
+        - 不確定
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 重現步驟與相關紀錄 / Steps to Reproduce & Logs
+      placeholder: |
+        1. 開啟 AdShield 並點電源開關
+        2. 打開某個 App...
+    validations:
+      required: true

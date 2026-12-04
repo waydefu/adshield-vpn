@@ -1,0 +1,37 @@
+name: 廣告規則補充或誤擋回報 / Blocklist Rule Request
+description: 回報漏擋的廣告網域，或回報被誤擋導致無法使用的正常網域
+title: "[Rule] "
+labels: ["blocklist"]
+body:
+  - type: dropdown
+    id: rule_type
+    attributes:
+      label: 類型 / Request Type
+      options:
+        - 新增黑名單（漏擋廣告）
+        - 移除／放行（誤擋正常功能）
+    validations:
+      required: true
+  - type: input
+    id: app_name
+    attributes:
+      label: 相關 App 或網站名稱
+      placeholder: 例如 com.example.app / example.com
+    validations:
+      required: true
+  - type: textarea
+    id: domains
+    attributes:
+      label: 網域名稱（每行一個，可從 AdShield「即時 DNS 紀錄」查看）
+      placeholder: |
+        ads.example.com
+        tracker.example.net
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: 補充說明（廣告型態或受影響的功能）
+      placeholder: 開屏廣告／插頁廣告／登入失敗等
+    validations:
+      required: false

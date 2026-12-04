@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AdShield</string>
+    <string name="status_active">保護中</string>
+    <string name="status_paused">暫停放行中</string>
+    <string name="status_inactive">已關閉</string>
+    <string name="notif_channel_name">AdShield 保護狀態</string>
+    <string name="notif_channel_desc">顯示本機 DNS 廣告攔截保護狀態與快速控制</string>
+</resources>

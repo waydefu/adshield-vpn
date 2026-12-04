@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    name: build-and-test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Verify repository hygiene (no keystores or binaries tracked)
+        run: |
+          if git ls-files | grep -E '\.(keystore|jks|p12|apk|aab)$'; then
+            echo "ERROR: Signing keys or binary APKs must not be tracked in git." >&2
+            exit 1
+          fi
+          echo "Repository hygiene check passed."
+
+      - name: Validate blocklist format
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          lines = Path("res/raw/blocklist.txt").read_text(encoding="utf-8").splitlines()
+          seen = set()
+          domain_re = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
+          for idx, raw in enumerate(lines, 1):
+              line = raw.split("#", 1)[0].strip().lower()
+              if not line:
+                  continue
+              if not domain_re.match(line):
+                  raise SystemExit(f"Invalid domain syntax at line {idx}: {raw!r}")
+              if line in seen:
+                  raise SystemExit(f"Duplicate rule at line {idx}: {line}")
+              seen.add(line)
+          print(f"Blocklist syntax & uniqueness check passed: {len(seen)} rules")
+          PY
+
+      - name: Ensure Android SDK platform 34 and build-tools are available
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          if [[ ! -f "$SDK/platforms/android-34/android.jar" ]]; then
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" >/dev/null
+          fi
+          if [[ -z "$(ls -1d "$SDK"/build-tools/* 2>/dev/null || true)" ]]; then
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" "build-tools;34.0.0" >/dev/null
+          fi
+
+      - name: Build, run unit tests, and verify signed APK
+        run: ./build.sh
+
+      - name: Upload CI APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: adshield-ci-apk
+          path: build/adshield-release.apk
+          retention-days: 14

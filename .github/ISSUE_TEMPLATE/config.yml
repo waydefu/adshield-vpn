@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability (Private Report)
+    url: https://github.com/waydefu/adshield-vpn/security/advisories/new
+    about: 回報安全漏洞請走私密通報管道，不要公開貼出利用細節。

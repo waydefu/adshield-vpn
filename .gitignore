@@ -1,0 +1,16 @@
+# Build artifacts & local signing keys (NEVER commit signing keys!)
+build/
+*.apk
+*.aab
+*.keystore
+*.jks
+*.p12
+*.idsig
+
+# IDE & OS metadata
+.idea/
+.gradle/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db

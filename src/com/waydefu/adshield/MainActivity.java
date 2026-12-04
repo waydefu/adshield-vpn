@@ -1,0 +1,780 @@
+package com.waydefu.adshield;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.net.VpnService;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.Settings;
+import android.text.InputType;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Switch;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Clean AMOLED dark-mode dashboard for AdShield local DNS ad-blocker.
+ */
+public final class MainActivity extends Activity implements VpnStateStore.Listener {
+
+    public static final String EXTRA_AUTO_START = "auto_start";
+    private static final int REQ_VPN = 1001;
+    private static final int REQ_NOTIF = 1002;
+
+    // Color palette (AMOLED Obsidian + Emerald Shield)
+    private static final int C_BG = 0xFF0B0F17;
+    private static final int C_CARD = 0xFF131A26;
+    private static final int C_CARD_BORDER = 0xFF1F2B3E;
+    private static final int C_TEXT_PRIMARY = 0xFFF8FAFC;
+    private static final int C_TEXT_SECONDARY = 0xFF94A3B8;
+    private static final int C_TEXT_MUTED = 0xFF64748B;
+    private static final int C_EMERALD = 0xFF10B981;
+    private static final int C_EMERALD_GLOW = 0x2910B981;
+    private static final int C_EMERALD_DARK = 0xFF0C2A22;
+    private static final int C_AMBER = 0xFFF59E0B;
+    private static final int C_AMBER_BG = 0xFF2B2110;
+    private static final int C_CORAL = 0xFFF43F5E;
+    private static final int C_CORAL_BG = 0xFF2B141E;
+    private static final int C_SLATE_BTN = 0xFF1B2433;
+    private static final int C_SLATE_RING = 0xFF273449;
+
+    private enum LogFilter { ALL, BLOCKED, ALLOWED }
+
+    private LogFilter currentFilter = LogFilter.ALL;
+    private final SimpleDateFormat timeFmt = new SimpleDateFormat("HH:mm:ss", Locale.US);
+
+    private TextView statusPill;
+    private FrameLayout powerOuterRing;
+    private FrameLayout powerCircle;
+    private ImageView powerIcon;
+    private TextView heroHeadline;
+    private TextView heroSubline;
+    private TextView pauseActionBtn;
+
+    private TextView statBlockedValue;
+    private TextView statAllowedValue;
+    private TextView statRatioValue;
+
+    private TextView privateDnsWarning;
+    private Switch singleAppSwitch;
+    private TextView modeSubtitle;
+    private TextView rulesCountSubtitle;
+
+    private TextView chipAll;
+    private TextView chipBlocked;
+    private TextView chipAllowed;
+    private LinearLayout logContainer;
+    private TextView emptyLogText;
+
+    private boolean suppressSwitchCallback = false;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        BlocklistEngine.getInstance().ensureInitialized(this);
+        buildUi();
+        requestNotificationPermissionIfNeeded();
+        refreshUi();
+
+        if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_AUTO_START, false)) {
+            startOrRequestVpn();
+        }
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        VpnStateStore.getInstance().addListener(this);
+        refreshUi();
+    }
+
+    @Override
+    protected void onStop() {
+        VpnStateStore.getInstance().removeListener(this);
+        super.onStop();
+    }
+
+    @Override
+    public void onStateChanged() {
+        refreshUi();
+    }
+
+    private void requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIF);
+            }
+        }
+    }
+
+    private void toggleVpn() {
+        if (VpnStateStore.getInstance().isRunning()) {
+            AdShieldVpnService.stopService(this);
+        } else {
+            startOrRequestVpn();
+        }
+    }
+
+    private void startOrRequestVpn() {
+        Intent prepareIntent = VpnService.prepare(this);
+        if (prepareIntent != null) {
+            startActivityForResult(prepareIntent, REQ_VPN);
+        } else {
+            AdShieldVpnService.startService(this);
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_VPN) {
+            if (resultCode == RESULT_OK) {
+                AdShieldVpnService.startService(this);
+            } else {
+                Toast.makeText(this, "需要允許 VPN 權限才能攔截廣告", Toast.LENGTH_SHORT).show();
+            }
+        }
+    }
+
+    private void buildUi() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(C_BG);
+        scroll.setFitsSystemWindows(true);
+        scroll.setFillViewport(true);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(20), dp(18), dp(20), dp(28));
+        scroll.addView(root, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        // 1. Header Bar
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        root.addView(header, lpMatchWrap(0, 0, 0, dp(16)));
+
+        LinearLayout titleCol = new LinearLayout(this);
+        titleCol.setOrientation(LinearLayout.VERTICAL);
+        TextView appTitle = new TextView(this);
+        appTitle.setText("AdShield");
+        appTitle.setTextColor(C_TEXT_PRIMARY);
+        appTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
+        appTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        titleCol.addView(appTitle);
+
+        TextView appSub = new TextView(this);
+        appSub.setText("本機低耗電 DNS 廣告攔截");
+        appSub.setTextColor(C_TEXT_SECONDARY);
+        appSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        titleCol.addView(appSub);
+        header.addView(titleCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        statusPill = new TextView(this);
+        statusPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        statusPill.setTypeface(Typeface.DEFAULT_BOLD);
+        statusPill.setPadding(dp(12), dp(6), dp(12), dp(6));
+        header.addView(statusPill);
+
+        // Private DNS warning (shown only when Android Private DNS hostname overrides VPN DNS)
+        privateDnsWarning = new TextView(this);
+        privateDnsWarning.setText("偵測到系統「私人 DNS」已開啟，可能會繞過本機 VPN 攔截。請到系統設定將私人 DNS 設為「關閉」。");
+        privateDnsWarning.setTextColor(C_AMBER);
+        privateDnsWarning.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        privateDnsWarning.setPadding(dp(14), dp(10), dp(14), dp(10));
+        privateDnsWarning.setBackground(roundRect(C_AMBER_BG, C_AMBER, dp(12), dp(1)));
+        privateDnsWarning.setVisibility(View.GONE);
+        root.addView(privateDnsWarning, lpMatchWrap(0, 0, 0, dp(14)));
+
+        // 2. Hero Power Shield Card
+        LinearLayout heroCard = makeCard();
+        heroCard.setGravity(Gravity.CENTER_HORIZONTAL);
+        heroCard.setPadding(dp(20), dp(26), dp(20), dp(22));
+        root.addView(heroCard, lpMatchWrap(0, 0, 0, dp(14)));
+
+        powerOuterRing = new FrameLayout(this);
+        LinearLayout.LayoutParams outerLp = new LinearLayout.LayoutParams(dp(148), dp(148));
+        outerLp.gravity = Gravity.CENTER_HORIZONTAL;
+        heroCard.addView(powerOuterRing, outerLp);
+
+        powerCircle = new FrameLayout(this);
+        FrameLayout.LayoutParams innerLp = new FrameLayout.LayoutParams(dp(116), dp(116));
+        innerLp.gravity = Gravity.CENTER;
+        powerOuterRing.addView(powerCircle, innerLp);
+
+        powerIcon = new ImageView(this);
+        powerIcon.setImageResource(R.drawable.ic_power);
+        FrameLayout.LayoutParams iconLp = new FrameLayout.LayoutParams(dp(46), dp(46));
+        iconLp.gravity = Gravity.CENTER;
+        powerCircle.addView(powerIcon, iconLp);
+
+        powerOuterRing.setOnClickListener(v -> toggleVpn());
+
+        heroHeadline = new TextView(this);
+        heroHeadline.setTextColor(C_TEXT_PRIMARY);
+        heroHeadline.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        heroHeadline.setTypeface(Typeface.DEFAULT_BOLD);
+        heroHeadline.setGravity(Gravity.CENTER);
+        heroCard.addView(heroHeadline, lpMatchWrap(0, dp(16), 0, dp(4)));
+
+        heroSubline = new TextView(this);
+        heroSubline.setTextColor(C_TEXT_SECONDARY);
+        heroSubline.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        heroSubline.setGravity(Gravity.CENTER);
+        heroCard.addView(heroSubline, lpMatchWrap(0, 0, 0, dp(14)));
+
+        pauseActionBtn = new TextView(this);
+        pauseActionBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        pauseActionBtn.setTypeface(Typeface.DEFAULT_BOLD);
+        pauseActionBtn.setPadding(dp(18), dp(9), dp(18), dp(9));
+        pauseActionBtn.setGravity(Gravity.CENTER);
+        pauseActionBtn.setOnClickListener(v -> {
+            if (!VpnStateStore.getInstance().isRunning()) return;
+            Intent svc = new Intent(this, AdShieldVpnService.class);
+            if (VpnStateStore.getInstance().isPaused()) {
+                svc.setAction(AdShieldVpnService.ACTION_RESUME);
+            } else {
+                svc.setAction(AdShieldVpnService.ACTION_PAUSE_60S);
+            }
+            startService(svc);
+        });
+        LinearLayout.LayoutParams pauseLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        pauseLp.gravity = Gravity.CENTER_HORIZONTAL;
+        heroCard.addView(pauseActionBtn, pauseLp);
+
+        // 3. Stats Row (3 compact cards)
+        LinearLayout statsRow = new LinearLayout(this);
+        statsRow.setOrientation(LinearLayout.HORIZONTAL);
+        root.addView(statsRow, lpMatchWrap(0, 0, 0, dp(14)));
+
+        statBlockedValue = addStatCard(statsRow, "已攔截", C_CORAL, dp(8));
+        statAllowedValue = addStatCard(statsRow, "已放行", C_TEXT_PRIMARY, dp(8));
+        statRatioValue = addStatCard(statsRow, "攔截率", C_EMERALD, 0);
+
+        // 4. Scope & Rules Control Card
+        LinearLayout ctrlCard = makeCard();
+        ctrlCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+        root.addView(ctrlCard, lpMatchWrap(0, 0, 0, dp(14)));
+
+        // Row 1: Single-App mode toggle (default OFF = block all system-wide)
+        LinearLayout scopeRow = new LinearLayout(this);
+        scopeRow.setOrientation(LinearLayout.HORIZONTAL);
+        scopeRow.setGravity(Gravity.CENTER_VERTICAL);
+        scopeRow.setOnClickListener(v -> promptTargetPackage());
+        ctrlCard.addView(scopeRow, lpMatchWrap(0, 0, 0, dp(12)));
+
+        LinearLayout scopeTextCol = new LinearLayout(this);
+        scopeTextCol.setOrientation(LinearLayout.VERTICAL);
+        TextView scopeTitle = new TextView(this);
+        scopeTitle.setText("僅攔截指定 App");
+        scopeTitle.setTextColor(C_TEXT_PRIMARY);
+        scopeTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        scopeTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        scopeTextCol.addView(scopeTitle);
+
+        modeSubtitle = new TextView(this);
+        modeSubtitle.setTextColor(C_TEXT_SECONDARY);
+        modeSubtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        scopeTextCol.addView(modeSubtitle);
+        scopeRow.addView(scopeTextCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        singleAppSwitch = new Switch(this);
+        singleAppSwitch.setOnCheckedChangeListener((btn, isChecked) -> {
+            if (suppressSwitchCallback) return;
+            BlocklistEngine eng = BlocklistEngine.getInstance();
+            if (isChecked) {
+                if (eng.getTargetPackage().isEmpty()) {
+                    promptTargetPackage();
+                    refreshUi();
+                    return;
+                }
+                eng.setSingleAppTarget(this, true, eng.getTargetPackage());
+            } else {
+                eng.setSingleAppTarget(this, false, eng.getTargetPackage());
+            }
+            AdShieldVpnService.reconfigureIfRunning(this);
+            refreshUi();
+        });
+        scopeRow.addView(singleAppSwitch);
+
+        // Divider
+        View divider = new View(this);
+        divider.setBackgroundColor(C_CARD_BORDER);
+        ctrlCard.addView(divider, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+
+        // Row 2: Custom Rules Button
+        LinearLayout rulesRow = new LinearLayout(this);
+        rulesRow.setOrientation(LinearLayout.HORIZONTAL);
+        rulesRow.setGravity(Gravity.CENTER_VERTICAL);
+        rulesRow.setPadding(0, dp(12), 0, 0);
+        rulesRow.setOnClickListener(v -> showRulesManagerDialog());
+        ctrlCard.addView(rulesRow, lpMatchWrap(0, 0, 0, 0));
+
+        LinearLayout rulesTextCol = new LinearLayout(this);
+        rulesTextCol.setOrientation(LinearLayout.VERTICAL);
+        TextView rulesTitle = new TextView(this);
+        rulesTitle.setText("規則與自訂黑／白名單");
+        rulesTitle.setTextColor(C_TEXT_PRIMARY);
+        rulesTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        rulesTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        rulesTextCol.addView(rulesTitle);
+
+        rulesCountSubtitle = new TextView(this);
+        rulesCountSubtitle.setTextColor(C_TEXT_SECONDARY);
+        rulesCountSubtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        rulesTextCol.addView(rulesCountSubtitle);
+        rulesRow.addView(rulesTextCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView manageTag = new TextView(this);
+        manageTag.setText("管理 ›");
+        manageTag.setTextColor(C_EMERALD);
+        manageTag.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        manageTag.setTypeface(Typeface.DEFAULT_BOLD);
+        rulesRow.addView(manageTag);
+
+        // 5. Live DNS Log Card
+        LinearLayout logCard = makeCard();
+        logCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+        root.addView(logCard, lpMatchWrap(0, 0, 0, 0));
+
+        LinearLayout logHeader = new LinearLayout(this);
+        logHeader.setOrientation(LinearLayout.HORIZONTAL);
+        logHeader.setGravity(Gravity.CENTER_VERTICAL);
+        logCard.addView(logHeader, lpMatchWrap(0, 0, 0, dp(10)));
+
+        TextView logTitle = new TextView(this);
+        logTitle.setText("即時 DNS 紀錄");
+        logTitle.setTextColor(C_TEXT_PRIMARY);
+        logTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        logTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        logHeader.addView(logTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView clearBtn = new TextView(this);
+        clearBtn.setText("清除");
+        clearBtn.setTextColor(C_TEXT_SECONDARY);
+        clearBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        clearBtn.setPadding(dp(10), dp(4), dp(4), dp(4));
+        clearBtn.setOnClickListener(v -> VpnStateStore.getInstance().clearLogs());
+        logHeader.addView(clearBtn);
+
+        // Filter Chips
+        LinearLayout chipRow = new LinearLayout(this);
+        chipRow.setOrientation(LinearLayout.HORIZONTAL);
+        logCard.addView(chipRow, lpMatchWrap(0, 0, 0, dp(10)));
+
+        chipAll = makeFilterChip("全部", LogFilter.ALL);
+        chipBlocked = makeFilterChip("已攔截", LogFilter.BLOCKED);
+        chipAllowed = makeFilterChip("已放行", LogFilter.ALLOWED);
+        chipRow.addView(chipAll, lpWrap(0, 0, dp(8), 0));
+        chipRow.addView(chipBlocked, lpWrap(0, 0, dp(8), 0));
+        chipRow.addView(chipAllowed, lpWrap(0, 0, 0, 0));
+
+        TextView tapHint = new TextView(this);
+        tapHint.setText("點任一網域可快速加入白名單（放行）或黑名單（攔截）");
+        tapHint.setTextColor(C_TEXT_MUTED);
+        tapHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        logCard.addView(tapHint, lpMatchWrap(0, 0, 0, dp(8)));
+
+        logContainer = new LinearLayout(this);
+        logContainer.setOrientation(LinearLayout.VERTICAL);
+        logCard.addView(logContainer, lpMatchWrap(0, 0, 0, 0));
+
+        emptyLogText = new TextView(this);
+        emptyLogText.setText("開啟保護後，這裡會即時顯示過濾的網域請求");
+        emptyLogText.setTextColor(C_TEXT_MUTED);
+        emptyLogText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        emptyLogText.setGravity(Gravity.CENTER);
+        emptyLogText.setPadding(0, dp(22), 0, dp(22));
+        logCard.addView(emptyLogText);
+
+        setContentView(scroll);
+    }
+
+    private TextView addStatCard(LinearLayout parent, String label, int valueColor, int rightMargin) {
+        LinearLayout card = makeCard();
+        card.setGravity(Gravity.CENTER);
+        card.setPadding(dp(10), dp(14), dp(10), dp(14));
+
+        TextView val = new TextView(this);
+        val.setText("0");
+        val.setTextColor(valueColor);
+        val.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        val.setTypeface(Typeface.DEFAULT_BOLD);
+        card.addView(val);
+
+        TextView lbl = new TextView(this);
+        lbl.setText(label);
+        lbl.setTextColor(C_TEXT_SECONDARY);
+        lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        lbl.setPadding(0, dp(2), 0, 0);
+        card.addView(lbl);
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp.rightMargin = rightMargin;
+        parent.addView(card, lp);
+        return val;
+    }
+
+    private TextView makeFilterChip(String text, LogFilter filter) {
+        TextView tv = new TextView(this);
+        tv.setText(text);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setPadding(dp(12), dp(6), dp(12), dp(6));
+        tv.setOnClickListener(v -> {
+            currentFilter = filter;
+            refreshUi();
+        });
+        return tv;
+    }
+
+    private void refreshUi() {
+        VpnStateStore store = VpnStateStore.getInstance();
+        BlocklistEngine engine = BlocklistEngine.getInstance();
+        boolean running = store.isRunning();
+        boolean paused = store.isPaused();
+        boolean singleApp = engine.isSingleAppMode();
+        String targetPkg = engine.getTargetPackage();
+
+        // Private DNS check
+        String privDnsMode = Settings.Global.getString(getContentResolver(), "private_dns_mode");
+        boolean privDnsConflict = "hostname".equalsIgnoreCase(privDnsMode);
+        privateDnsWarning.setVisibility(privDnsConflict ? View.VISIBLE : View.GONE);
+
+        // Status Pill + Power Shield visual state
+        if (!running) {
+            statusPill.setText("● 已關閉");
+            statusPill.setTextColor(C_TEXT_SECONDARY);
+            statusPill.setBackground(roundRect(C_SLATE_BTN, C_CARD_BORDER, dp(20), dp(1)));
+
+            powerOuterRing.setBackground(circle(0x00000000, C_SLATE_RING, dp(2)));
+            powerCircle.setBackground(circle(C_SLATE_BTN, C_CARD_BORDER, dp(1)));
+            powerIcon.setColorFilter(C_TEXT_SECONDARY);
+
+            heroHeadline.setText("點擊開啟廣告攔截");
+            heroSubline.setText(singleApp ? "目前設定：僅攔截 " + targetPkg : "目前設定：全機 DNS 廣告攔截");
+            pauseActionBtn.setVisibility(View.GONE);
+        } else if (paused) {
+            long rem = store.getPauseRemainingSeconds();
+            statusPill.setText("● 暫停放行");
+            statusPill.setTextColor(C_AMBER);
+            statusPill.setBackground(roundRect(C_AMBER_BG, C_AMBER, dp(20), dp(1)));
+
+            powerOuterRing.setBackground(circle(0x22F59E0B, C_AMBER, dp(2)));
+            powerCircle.setBackground(circle(C_AMBER, 0x00000000, 0));
+            powerIcon.setColorFilter(C_BG);
+
+            heroHeadline.setText("已暫停攔截（剩餘 " + rem + " 秒）");
+            heroSubline.setText("現在可正常觀看獎勵廣告，時間到自動恢復");
+            pauseActionBtn.setVisibility(View.VISIBLE);
+            pauseActionBtn.setText("立即恢復攔截");
+            pauseActionBtn.setTextColor(C_EMERALD);
+            pauseActionBtn.setBackground(roundRect(C_EMERALD_DARK, C_EMERALD, dp(20), dp(1)));
+        } else {
+            statusPill.setText("● 保護中");
+            statusPill.setTextColor(C_EMERALD);
+            statusPill.setBackground(roundRect(C_EMERALD_DARK, C_EMERALD, dp(20), dp(1)));
+
+            powerOuterRing.setBackground(circle(C_EMERALD_GLOW, C_EMERALD, dp(2)));
+            powerCircle.setBackground(circle(C_EMERALD, 0x00000000, 0));
+            powerIcon.setColorFilter(C_BG);
+
+            heroHeadline.setText(singleApp ? "單一 App 攔截中" : "全機廣告攔截中");
+            heroSubline.setText(singleApp
+                    ? "目標套件：" + targetPkg + " · 其他 App 直連"
+                    : "僅過濾 DNS 查詢 · 主流量直連不耗電");
+            pauseActionBtn.setVisibility(View.VISIBLE);
+            pauseActionBtn.setText("暫停 60 秒（看獎勵廣告用）");
+            pauseActionBtn.setTextColor(C_TEXT_PRIMARY);
+            pauseActionBtn.setBackground(roundRect(C_SLATE_BTN, C_CARD_BORDER, dp(20), dp(1)));
+        }
+
+        // Stats
+        long blocked = store.getBlockedCount();
+        long allowed = store.getAllowedCount();
+        long total = blocked + allowed;
+        statBlockedValue.setText(String.valueOf(blocked));
+        statAllowedValue.setText(String.valueOf(allowed));
+        int pct = total > 0 ? (int) Math.round((blocked * 100.0) / total) : 0;
+        statRatioValue.setText(pct + "%");
+
+        // Scope switch
+        suppressSwitchCallback = true;
+        singleAppSwitch.setChecked(singleApp);
+        suppressSwitchCallback = false;
+        modeSubtitle.setText(singleApp
+                ? "僅過濾 " + targetPkg + "（點此更改套件名）"
+                : "目前為全機攔截（點此可指定單一 App 套件名）");
+
+        rulesCountSubtitle.setText("內建 " + engine.getBuiltInRuleCount()
+                + " 條規則 · 自訂黑 " + engine.getUserBlacklistCount()
+                + " · 白 " + engine.getUserWhitelistCount());
+
+        // Filter Chips
+        styleChip(chipAll, currentFilter == LogFilter.ALL);
+        styleChip(chipBlocked, currentFilter == LogFilter.BLOCKED);
+        styleChip(chipAllowed, currentFilter == LogFilter.ALLOWED);
+
+        // Recent logs
+        renderLogs(store.getRecentQueriesSnapshot());
+    }
+
+    private void styleChip(TextView tv, boolean selected) {
+        if (selected) {
+            tv.setTextColor(C_BG);
+            tv.setBackground(roundRect(C_EMERALD, C_EMERALD, dp(16), 0));
+        } else {
+            tv.setTextColor(C_TEXT_SECONDARY);
+            tv.setBackground(roundRect(C_SLATE_BTN, C_CARD_BORDER, dp(16), dp(1)));
+        }
+    }
+
+    private void renderLogs(List<VpnStateStore.QueryEntry> entries) {
+        logContainer.removeAllViews();
+        int shown = 0;
+        for (VpnStateStore.QueryEntry e : entries) {
+            if (currentFilter == LogFilter.BLOCKED && !e.blocked) continue;
+            if (currentFilter == LogFilter.ALLOWED && e.blocked) continue;
+            if (shown >= 50) break;
+
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(4), dp(9), dp(4), dp(9));
+            row.setOnClickListener(v -> showDomainActionDialog(e.domain, e.blocked));
+
+            TextView badge = new TextView(this);
+            badge.setText(e.blocked ? "攔截" : "放行");
+            badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            badge.setTypeface(Typeface.DEFAULT_BOLD);
+            badge.setPadding(dp(7), dp(3), dp(7), dp(3));
+            if (e.blocked) {
+                badge.setTextColor(C_CORAL);
+                badge.setBackground(roundRect(C_CORAL_BG, 0x00000000, dp(6), 0));
+            } else {
+                badge.setTextColor(C_EMERALD);
+                badge.setBackground(roundRect(C_EMERALD_DARK, 0x00000000, dp(6), 0));
+            }
+            row.addView(badge, lpWrap(0, 0, dp(10), 0));
+
+            TextView dom = new TextView(this);
+            dom.setText(e.domain);
+            dom.setTextColor(e.blocked ? C_TEXT_PRIMARY : C_TEXT_SECONDARY);
+            dom.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            dom.setTypeface(Typeface.MONOSPACE);
+            dom.setSingleLine(true);
+            dom.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+            row.addView(dom, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView ts = new TextView(this);
+            ts.setText(timeFmt.format(new Date(e.timestampMs)));
+            ts.setTextColor(C_TEXT_MUTED);
+            ts.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            ts.setPadding(dp(8), 0, 0, 0);
+            row.addView(ts);
+
+            logContainer.addView(row, lpMatchWrap(0, 0, 0, 0));
+
+            View sep = new View(this);
+            sep.setBackgroundColor(0xFF1A2333);
+            logContainer.addView(sep, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+            shown++;
+        }
+        emptyLogText.setVisibility(shown == 0 ? View.VISIBLE : View.GONE);
+    }
+
+    private void showDomainActionDialog(String domain, boolean currentlyBlocked) {
+        BlocklistEngine engine = BlocklistEngine.getInstance();
+        String[] actions = currentlyBlocked
+                ? new String[]{"加入白名單（永久放行此網域）", "取消"}
+                : new String[]{"加入黑名單（永久攔截此網域）", "取消"};
+        new AlertDialog.Builder(this)
+                .setTitle(domain)
+                .setItems(actions, (d, which) -> {
+                    if (which == 0) {
+                        if (currentlyBlocked) {
+                            engine.addToWhitelist(this, domain);
+                            Toast.makeText(this, "已加入白名單：" + domain, Toast.LENGTH_SHORT).show();
+                        } else {
+                            engine.addToBlacklist(this, domain);
+                            Toast.makeText(this, "已加入黑名單：" + domain, Toast.LENGTH_SHORT).show();
+                        }
+                        refreshUi();
+                    }
+                })
+                .show();
+    }
+
+    private void promptTargetPackage() {
+        BlocklistEngine engine = BlocklistEngine.getInstance();
+        EditText input = new EditText(this);
+        input.setHint("例如 com.example.app");
+        input.setText(engine.getTargetPackage());
+        input.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
+        input.setPadding(dp(20), dp(14), dp(20), dp(14));
+
+        new AlertDialog.Builder(this)
+                .setTitle("指定單一攔截 App 套件名")
+                .setMessage("輸入要單獨過濾的 Android Package Name；留空則維持全機攔截。")
+                .setView(input)
+                .setPositiveButton("套用", (d, w) -> {
+                    String pkg = input.getText().toString().trim();
+                    if (pkg.isEmpty()) {
+                        engine.setSingleAppTarget(this, false, "");
+                    } else if (!pkg.contains(".")) {
+                        Toast.makeText(this, "請輸入完整的套件名（例如 com.example.app）", Toast.LENGTH_SHORT).show();
+                        return;
+                    } else {
+                        engine.setSingleAppTarget(this, true, pkg);
+                    }
+                    AdShieldVpnService.reconfigureIfRunning(this);
+                    refreshUi();
+                })
+                .setNeutralButton("改回全機", (d, w) -> {
+                    engine.setSingleAppTarget(this, false, engine.getTargetPackage());
+                    AdShieldVpnService.reconfigureIfRunning(this);
+                    refreshUi();
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void showRulesManagerDialog() {
+        BlocklistEngine engine = BlocklistEngine.getInstance();
+        String[] options = new String[]{
+                "新增自訂黑名單（攔截網域）",
+                "新增自訂白名單（放行網域）",
+                "檢視／移除自訂黑名單（" + engine.getUserBlacklistCount() + "）",
+                "檢視／移除自訂白名單（" + engine.getUserWhitelistCount() + "）"
+        };
+        new AlertDialog.Builder(this)
+                .setTitle("規則管理（內建 " + engine.getBuiltInRuleCount() + " 條）")
+                .setItems(options, (d, which) -> {
+                    if (which == 0) promptAddDomain(true);
+                    else if (which == 1) promptAddDomain(false);
+                    else if (which == 2) showRemoveRuleList(true);
+                    else if (which == 3) showRemoveRuleList(false);
+                })
+                .setNegativeButton("關閉", null)
+                .show();
+    }
+
+    private void promptAddDomain(boolean isBlacklist) {
+        EditText input = new EditText(this);
+        input.setHint("例如 ads.example.com");
+        input.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
+        input.setPadding(dp(20), dp(14), dp(20), dp(14));
+
+        new AlertDialog.Builder(this)
+                .setTitle(isBlacklist ? "新增自訂黑名單" : "新增自訂白名單")
+                .setView(input)
+                .setPositiveButton("新增", (d, w) -> {
+                    String dom = BlocklistEngine.normalizeDomain(input.getText().toString());
+                    if (dom.isEmpty() || !dom.contains(".")) {
+                        Toast.makeText(this, "請輸入有效的網域名稱", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    if (isBlacklist) {
+                        BlocklistEngine.getInstance().addToBlacklist(this, dom);
+                    } else {
+                        BlocklistEngine.getInstance().addToWhitelist(this, dom);
+                    }
+                    refreshUi();
+                })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void showRemoveRuleList(boolean isBlacklist) {
+        BlocklistEngine engine = BlocklistEngine.getInstance();
+        List<String> list = new ArrayList<>(
+                isBlacklist ? engine.getUserBlacklistSnapshot() : engine.getUserWhitelistSnapshot());
+        Collections.sort(list);
+        if (list.isEmpty()) {
+            Toast.makeText(this, isBlacklist ? "目前沒有自訂黑名單" : "目前沒有自訂白名單", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String[] items = list.toArray(new String[0]);
+        new AlertDialog.Builder(this)
+                .setTitle(isBlacklist ? "點選移除自訂黑名單" : "點選移除自訂白名單")
+                .setItems(items, (d, which) -> {
+                    String target = items[which];
+                    if (isBlacklist) engine.removeFromBlacklist(this, target);
+                    else engine.removeFromWhitelist(this, target);
+                    Toast.makeText(this, "已移除：" + target, Toast.LENGTH_SHORT).show();
+                    refreshUi();
+                })
+                .setNegativeButton("關閉", null)
+                .show();
+    }
+
+    private LinearLayout makeCard() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setBackground(roundRect(C_CARD, C_CARD_BORDER, dp(18), dp(1)));
+        return card;
+    }
+
+    private GradientDrawable roundRect(int fill, int stroke, int radiusPx, int strokePx) {
+        GradientDrawable gd = new GradientDrawable();
+        gd.setShape(GradientDrawable.RECTANGLE);
+        gd.setColor(fill);
+        gd.setCornerRadius(radiusPx);
+        if (strokePx > 0) {
+            gd.setStroke(strokePx, stroke);
+        }
+        return gd;
+    }
+
+    private GradientDrawable circle(int fill, int stroke, int strokePx) {
+        GradientDrawable gd = new GradientDrawable();
+        gd.setShape(GradientDrawable.OVAL);
+        gd.setColor(fill);
+        if (strokePx > 0) {
+            gd.setStroke(strokePx, stroke);
+        }
+        return gd;
+    }
+
+    private int dp(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
+    private LinearLayout.LayoutParams lpMatchWrap(int l, int t, int r, int b) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(l, t, r, b);
+        return lp;
+    }
+
+    private LinearLayout.LayoutParams lpWrap(int l, int t, int r, int b) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(l, t, r, b);
+        return lp;
+    }
+}
