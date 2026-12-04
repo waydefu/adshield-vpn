@@ -5,8 +5,8 @@ Parent tracking issue: [#3](https://github.com/waydefu/adshield-vpn/issues/3).
 | Wave | Issue | Scope | Status | Evidence |
 | :--- | :--- | :--- | :--- | :--- |
 | W0 | [#4](https://github.com/waydefu/adshield-vpn/issues/4) | Governance audit, stats contract & copy fix, concurrency hardening, v1.0.2 baseline & rule inventory | Done (device metrics NOT VERIFIED) | PR #11 (`9e230e3`) |
-| W1 | [#5](https://github.com/waydefu/adshield-vpn/issues/5) | Curated rules with provider/category tags, manual HTTPS update, SHA-256 verification, atomic swap & rollback | In progress | 346 structured rules, `RuleUpdateManager`, PR pending |
-| W2 | [#6](https://github.com/waydefu/adshield-vpn/issues/6) | Lightweight stats core, provider/category attribution, bounded local daily/hourly persistence | Pending (depends on W1) | — |
+| W1 | [#5](https://github.com/waydefu/adshield-vpn/issues/5) | Curated rules with provider/category tags, manual HTTPS update, SHA-256 verification, atomic swap & rollback | Done (device tests NOT VERIFIED) | PR #12 (`5f996be`) |
+| W2 | [#6](https://github.com/waydefu/adshield-vpn/issues/6) | Lightweight stats core, provider/category attribution, bounded local daily/hourly persistence | In progress | `StatsHistoryStore`, PR pending |
 | W3 | [#7](https://github.com/waydefu/adshield-vpn/issues/7) | Native Android Canvas/View stats dashboard (donut charts, Top-10, 1d/7d/30d trends, a11y) | Pending (depends on W2) | — |
 | W4 | [#8](https://github.com/waydefu/adshield-vpn/issues/8) | Bounded TTL DNS cache, TCP fallback audit/impl, CNAME chain filtering, IPv6/malformed packet hardening | Pending (depends on W3) | — |
 | W5 | [#9](https://github.com/waydefu/adshield-vpn/issues/9) | Platform TLS DoH/DoT encrypted upstream (no silent plaintext fallback), multi-app exclude, import/export | Pending (depends on W4) | — |

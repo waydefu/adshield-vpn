@@ -169,6 +169,7 @@ public final class AdShieldVpnService extends VpnService {
     public void onCreate() {
         super.onCreate();
         BlocklistEngine.getInstance().ensureInitialized(this);
+        VpnStateStore.getInstance().ensureStorageInitialized(this);
         createNotificationChannel();
     }
 
@@ -323,12 +324,19 @@ public final class AdShieldVpnService extends VpnService {
         final VpnStateStore store = VpnStateStore.getInstance();
         final boolean paused = store.isPaused();
 
-        if (domain != null && !paused && BlocklistEngine.getInstance().shouldBlock(domain)) {
-            byte[] nx = DnsPacket.buildNxDomainResponse(req.dnsPayload);
-            byte[] respPkt = DnsPacket.buildUdpResponsePacket(req, nx, nx.length);
-            boolean wrote = session.writePacket(respPkt);
-            store.recordQuery(domain, wrote ? VpnStateStore.Outcome.BLOCKED : VpnStateStore.Outcome.FAILED);
-            return;
+        if (domain != null && !paused) {
+            final BlocklistEngine.MatchResult match = BlocklistEngine.getInstance().match(domain);
+            if (match.blocked) {
+                byte[] nx = DnsPacket.buildNxDomainResponse(req.dnsPayload);
+                byte[] respPkt = DnsPacket.buildUdpResponsePacket(req, nx, nx.length);
+                boolean wrote = session.writePacket(respPkt);
+                store.recordQuery(
+                        domain,
+                        wrote ? VpnStateStore.Outcome.BLOCKED : VpnStateStore.Outcome.FAILED,
+                        wrote ? match : null,
+                        false);
+                return;
+            }
         }
 
         if (!session.alive.get() || session.executor.isShutdown()) return;
@@ -350,7 +358,7 @@ public final class AdShieldVpnService extends VpnService {
                     VpnStateStore.Outcome outcome = delivered
                             ? (paused ? VpnStateStore.Outcome.PAUSED : VpnStateStore.Outcome.ALLOWED)
                             : VpnStateStore.Outcome.FAILED;
-                    store.recordQuery(domain, outcome);
+                    store.recordQuery(domain, outcome, null, false);
                 }
             });
         } catch (RuntimeException ignored) {
@@ -399,6 +407,7 @@ public final class AdShieldVpnService extends VpnService {
             old.close();
         }
         if (clearForeground) {
+            VpnStateStore.getInstance().flushHistoryNow();
             VpnStateStore.getInstance().setRunning(false);
             requestTileSync();
             try {
