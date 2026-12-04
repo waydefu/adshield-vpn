@@ -2,25 +2,33 @@
 # Carefully curated for Android mobile + web ads & trackers
 # Safe: excludes core auth, CDN, Play Store, and app deep-link domains
 
-# --- Google AdMob / DoubleClick / GAM / AdSense ---
+# --- Google AdMob / DoubleClick / GAM / AdSense / Firebase Telemetry ---
 doubleclick.net
 googlesyndication.com
 googleadservices.com
 adservice.google.com
 adservice.google.com.tw
 adservice.google.co.jp
+adservice.google.co.kr
+adservice.google.com.hk
+adservice.google.com.sg
 admob.com
 ads.google.com
 adtrafficquality.google
 fundingchoicesmessages.google.com
 imasdk.googleapis.com
 app-measurement.com
+app-analytics-services.com
 analytics.google.com
 google-analytics.com
 ssl.google-analytics.com
 www.google-analytics.com
+www.googletagmanager.com
 adsensecustomsearchads.com
 2mdn.net
+firebaselogging.googleapis.com
+firebaselogging-pa.googleapis.com
+crashlyticsreports-pa.googleapis.com
 
 # --- Mobile Ad Networks & Mediation ---
 applovin.com
@@ -64,14 +72,24 @@ start.io
 yandex.ru.ads
 ads.yahoo.com
 adserver.yahoo.com
+analytics.yahoo.com
 advertising.com
 amazon-adsystem.com
+aan.amazon.com
+device-metrics-us.amazon.com
+fls-na.amazon.com
 ad.gdt.qq.com
+e.qq.com
+t.gdt.qq.com
 mi.gdt.qq.com
 v.gdt.qq.com
 adsmind.ugdtimg.com
+beacon.qq.com
+tpstelemetry.tencent.com
 ads.heytapmobi.com
 adx.ads.heytapmobi.com
+ads.mopub.com
+ad.admitad.com
 
 # --- Major Web Ad Exchanges & Popups ---
 pubmatic.com
@@ -80,6 +98,7 @@ criteo.com
 criteo.net
 taboola.com
 outbrain.com
+outbrainimg.com
 adnxs.com
 rubiconproject.com
 casalemedia.com
@@ -134,25 +153,46 @@ lotame.com
 bidswitch.net
 adroll.com
 quantcount.com
+everesttech.net
 ads-twitter.com
 ads-api.twitter.com
 analytics.twitter.com
 ads.linkedin.com
 px.ads.linkedin.com
 bat.bing.com
+ads.msn.com
+ads.reddit.com
+events.reddit.com
 ads.tiktok.com
 analytics.tiktok.com
 business-api.tiktok.com
 mon.byteoversea.com
+log.byteoversea.com
+log-va.tiktokv.com
+mon-va.tiktokv.com
+mcs-va.tiktokv.com
+log.snssdk.com
+ad.toutiao.com
 ads.pinterest.com
 ct.pinterest.com
+log.pinterest.com
+trk.pinterest.com
 tr.snapchat.com
+adsapi.snapchat.com
+app-analytics-v2.snapchat.com
 sc-static.net
+ads.spotify.com
+adeventtracker.spotify.com
+pixel.spotify.com
+log2.spotify.com
 
-# --- Taiwan & Asia Ad Networks ---
+# --- Taiwan / Japan / Korea / Asia Ad Networks ---
 ad.line.me
 ads.line.me
 lan.line.me
+analytics.line.me
+ad.line-scdn.net
+nelo2-col.linecorp.com
 tenmax.io
 scupio.com
 ad.bridgewell.com
@@ -168,9 +208,42 @@ ad.ettoday.net
 ad2.aplus.tw
 sitemaji.com
 appier.net
-ad.line-scdn.net
+ad.gamer.com.tw
+ad2.gamer.com.tw
+ad.udn.com
+ad.ltn.com.tw
+pv.ltn.com.tw
+ad.chinatimes.com
+ad.setn.com
+ad.tvbs.com.tw
+ad.nownews.com
+ad.mobile01.com
+ads.dcard.tw
+ad.pixnet.net
+s.pixanalytics.com
+ad.momoshop.com.tw
+ad.591.com.tw
+ad.104.com.tw
+ad.kakaocdn.net
+ad.daum.net
+track.tiara.kakao.com
+stat.tiara.kakao.com
+bc.ad.daum.net
+display.ad.daum.net
+ad.naver.com
+siape.veta.naver.com
+wcs.naver.net
+ad.yahoo.co.jp
+yads.c.yimg.jp
+yads.yahoo.co.jp
+ad.nend.net
+sp.gmossp-sp.jp
+ads.smartnews.com
+ad.pixiv.net
+imp.pixiv.net
+analytics.pixiv.net
 
-# --- Attribution & Telemetry Trackers (Safe subset) ---
+# --- Attribution, Analytics & Telemetry Trackers (Safe subset) ---
 app.adjust.com
 app.appsflyer.com
 launches.appsflyer.com
@@ -179,19 +252,47 @@ inapps.appsflyer.com
 conversions.appsflyer.com
 core.airbridge.io
 sdk.airbridge.io
+api.amplitude.com
+api2.amplitude.com
+api.mixpanel.com
+api-js.mixpanel.com
+cdn.mxpnl.com
+api.segment.io
+cdn.segment.com
+browser-intake-datadoghq.com
+rum.browser-intake-datadoghq.com
+logs.browser-intake-datadoghq.com
+data.flurry.com
+kochava.com
+singular.net
+tenjin.io
+clarity.ms
+hotjar.com
+fullstory.com
+bam.nr-data.net
+js-agent.newrelic.com
+stats.wp.com
+pixel.wp.com
 telemetry.microsoft.com
 vortex.data.microsoft.com
+events.data.microsoft.com
 mobile.pipe.aria.microsoft.com
+browser.events.data.msn.com
+incoming.telemetry.mozilla.org
+telemetry.mozilla.org
+ads.mozilla.org
 
 # --- Xiaomi / HyperOS System Ads ---
 ad.xiaomi.com
 ad1.xiaomi.com
 ad.intl.xiaomi.com
+ad.mi.com
 api.ad.xiaomi.com
 sdkconfig.ad.xiaomi.com
 sdkconfig.ad.intl.xiaomi.com
 tracking.miui.com
 tracking.intl.miui.com
+adv.sec.miui.com
 data.mistat.xiaomi.com
 data.mistat.intl.xiaomi.com
 sa.api.intl.miui.com

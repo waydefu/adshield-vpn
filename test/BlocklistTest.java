@@ -1,10 +1,12 @@
 import com.waydefu.adshield.BlocklistEngine;
+import com.waydefu.adshield.VpnStateStore;
 
 import java.io.FileInputStream;
 import java.io.InputStream;
 
 /**
- * Pure JVM unit tests for BlocklistEngine normalization, suffix matching, and safe-domain guards.
+ * Pure JVM unit tests for BlocklistEngine normalization, suffix matching, safe-domain guards,
+ * and VpnStateStore rate formatting.
  */
 public final class BlocklistTest {
 
@@ -19,8 +21,14 @@ public final class BlocklistTest {
             engine.loadBuiltInFromStream(is);
         }
 
-        assertTrue(engine.getBuiltInRuleCount() >= 150,
-                "Expected >= 150 built-in rules, got " + engine.getBuiltInRuleCount());
+        assertTrue(engine.getBuiltInRuleCount() >= 240,
+                "Expected >= 240 built-in rules, got " + engine.getBuiltInRuleCount());
+
+        // Block rate formatting checks
+        assertTrue("0%".equals(VpnStateStore.formatBlockRate(0, 0)), "0/0 => 0%");
+        assertTrue("0%".equals(VpnStateStore.formatBlockRate(0, 50)), "0/50 => 0%");
+        assertTrue("2.5%".equals(VpnStateStore.formatBlockRate(1, 39)), "1/40 => 2.5%");
+        assertTrue("25%".equals(VpnStateStore.formatBlockRate(25, 75)), "25/100 => 25%");
 
         // Normalization checks
         assertTrue("doubleclick.net".equals(BlocklistEngine.normalizeDomain("  0.0.0.0 DOUBLECLICK.NET.  ")),
