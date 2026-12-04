@@ -60,6 +60,7 @@ export ANDROID_HOME=/path/to/android-sdk
 ### 簽章與升級 / Signing & Upgrades
 
 - 預設金鑰位於 `${XDG_CONFIG_HOME:-$HOME/.config}/adshield-vpn/local-signing.keystore`。首次建置以目錄 `700`、金鑰 `600` 建立，後續建置沿用同一檔案。請備份金鑰並保存在 Git 與 `build/` 之外。
+- 如果舊版的 `build/debug.keystore` 仍在，先將舊金鑰移出 `build/`。若其憑證與已安裝版本相符，可透過 `KEYSTORE_PATH` 沿用原簽章。
 - 自訂金鑰可用 `KEYSTORE_PATH`、`KEY_ALIAS`、`KEYSTORE_PASS`、`KEY_PASS`。定期建置可設 `REQUIRE_EXISTING_KEYSTORE=1` 及 `EXPECTED_CERT_SHA256=<64 位十六進位指紋>`，讓缺少金鑰或指紋不符的建置直接失敗。
 - 原地升級需要同套件、相容簽章與遞增的發布版本碼。`v1.0.2`、`2.0.0-rc1`、`2.0.0-rc2` 的 `versionCode` 分別為 `3`、`4`、`5`。若舊 APK 使用已遺失的臨時金鑰，請先匯出自訂黑白名單，再由使用者解除安裝、重新安裝並匯入。解除安裝會刪除其他本機設定與統計；如仍有原金鑰，可保留簽章路徑並驗證原地升級。
 - GitHub 正式發行要求 `RELEASE_KEYSTORE_B64`。有設定 `RELEASE_CERT_SHA256` 時會比對指紋。發行附 `APK-INFO.txt` 與 `SHA256SUMS.txt`。`ci-debug` 預覽使用暫時的簽章身分，請以同一持久化金鑰產出的 APK 驗收後續升級。
