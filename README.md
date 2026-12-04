@@ -4,8 +4,8 @@
 [![Release](https://img.shields.io/github/v/release/waydefu/adshield-vpn)](https://github.com/waydefu/adshield-vpn/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981.svg)](LICENSE)
 
-極輕量、零第三方依賴、超低耗電的 Android 本機 **DNS-only VPN** 廣告攔截 App（APK 約 **41 KB**）。  
-*Ultra-lightweight (~41 KB), zero-dependency, DNS-only local VPN ad blocker for Android.*
+極輕量、零第三方依賴、超低耗電的 Android 本機 **DNS-only VPN** 廣告與隱私防護 App（`2.0.0-rc1` APK 約 **89 KiB**，嚴格控制在 100 KB 內）。  
+*Ultra-lightweight (<100 KB), zero-dependency, DNS-only local VPN ad & privacy blocker for Android.*
 
 ---
 
@@ -13,17 +13,16 @@
 
 - **近乎零耗電（DNS-only Split Routing）**
   - 只把虛擬 DNS IP（IPv4 `10.111.222.2/32` 與 IPv6 `fd00:1:fd00:1:fd00:1:fd00:2/128`）導進本機 TUN 介面，**不接管 `0.0.0.0/0` 主流量**。
-  - 所有圖片、影片、聊天、遊戲主流量完全直連外網；待機時核心阻塞等待，CPU 佔用率接近 `0%`。
-- **完整雙堆疊攔截（IPv4 + IPv6）**
-  - 原生實作 RFC 1035 DNS 解析與 IPv4/IPv6 UDP 封包組裝，攔截網域即時回傳 `NXDOMAIN`（免等待連線逾時），並有效防止 IPv6 DNS 繞道外洩。
-- **零追蹤、零第三方 SDK、完全可稽核**
-  - 純 Android Platform SDK Java 編寫，無任何第三方函式庫、無遠端後台、無遙測上傳；上游僅直連標準公開 DNS（`1.1.1.1`，備援 `8.8.8.8`）。
-- **日常實用控制**
-  - 一鍵總開關 + **快速設定磁貼（Quick Settings Tile）**
-  - **暫停 60 秒**（倒數自動恢復，方便臨時觀看激勵／獎勵廣告）
-  - **全機攔截 / 僅攔截指定 App**（可輸入單一 Android Package Name）
-  - **即時 DNS 查詢紀錄**（點選任一網域即可一鍵加入白名單或黑名單）
-  - 內建 **288+ 條**精選規則（涵蓋 Google AdMob/DoubleClick、常見手遊廣告聯盟、亞洲／台灣聯播網、常見追蹤器與系統廣告，刻意排除登入與深連結網域降低誤殺）
+  - 所有圖片、影片、聊天、遊戲主流量完全直連外網；待機時核心阻塞等待，零背景輪詢。
+- **強化 DNS 核心（IPv4/IPv6 + 快取 + CNAME + 上游 TCP + 加密 DoT/DoH）**
+  - 原生 RFC 1035 / 6891 / 7858 / 8484 實作：有界 512 筆 LRU TTL 快取（含負向快取上限與 EDNS OPT 保留）、並發查詢合併、受保護 Socket 上游 TCP fallback、CNAME 偽裝鏈過濾（嚴守白名單優先）。
+  - 支援平台原生 TLS **DoT**（Cloudflare / Google / 自訂 `IP:Port#Hostname`）與 **DoH** 上游，直連 IP 防迴圈，加密失敗時**絕不默默回退明文**。
+- **精選規則、手動更新與原生統計頁**
+  - 內建 **346 條**精選結構化規則（帶供應商／分類／區域標記，零冗餘子網域），支援**手動檢查 HTTPS 更新、SHA-256 校驗、不中斷 VPN 熱切換、上一版回退與恢復內建**（零背景自動更新）。
+  - 原生 Android `Canvas` 統計頁（無第三方圖表庫）：廣告聯盟／供應商與分類雙環形圖、今日每小時／近 7 日／近 30 日趨勢、Top 10 排行、30 天有界本機原子摘要與點選篩選。
+- **完整日常控制與零遙測**
+  - 一鍵總開關、**快速設定磁貼**、**暫停 60 秒**、**三模式防護範圍（全機／多 App 排除／單 App）**、分類開關、可選 DoH 繞道網域防護、剪貼簿自訂黑白名單匯入／匯出。
+  - 100% 本機執行，無第三方 SDK、無 CA 安裝、無 HTTPS MITM、無遙測上傳。詳見 [文件索引](docs/INDEX.md)。
 
 ---
 
