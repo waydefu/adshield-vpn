@@ -23,8 +23,8 @@ AdShield is an ultra-lightweight, low-battery, rootless Android local DNS ad & p
    - Curated domain rules (1,000–2,000 entries as a reference ceiling, not a quantity KPI); no mega-subscription lists.
    - **Manual-only** rule update check, user-confirmed download, atomic hot-swap, and rollback. **Zero** background rule updates or periodic polling.
    - **Zero** telemetry, analytics SDKs, or automatic upload of user DNS logs.
-   - Android backup and device-transfer rules exclude app data. DNS upstream sockets require successful VPN protection, and encrypted lookups verify TLS identity and fail closed.
-   - Local signing keys live outside the build directory. GA releases require a supplied release key. Keep the package identity and signer consistent across upgrades.
+   - Android backup and device-transfer rules exclude app data. DNS upstream sockets require successful VPN protection, and encrypted lookups verify TLS identity and fail closed. A session owns its resolver, cache and I/O. DoT serializes framing and cancels the protected TCP transport on invalidation.
+   - Local signing keys live outside the build directory. GA releases require a supplied release key and acceptance matched to the tagged source and APK payload. Keep the package identity and signer consistent across upgrades.
 4. **Bounded Resources**:
    - Every cache, thread pool, queue, ring buffer, and persisted summary must have an explicit upper bound.
 

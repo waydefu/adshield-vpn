@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/waydefu/adshield-vpn)](https://github.com/waydefu/adshield-vpn/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981.svg)](LICENSE)
 
-Android 本機 **DNS-only VPN** 廣告與隱私防護 App，零第三方執行期依賴。`2.0.0-rc2` 候選的本機簽章 APK 為 **98,977 bytes（98.98 KB／96.66 KiB）**。待機 CPU、PSS、耗電與裝置相容性目標見 [W6 實機驗收](docs/W6_AUDIT_AND_ACCEPTANCE.md)。
+Android 本機 **DNS-only VPN** 廣告與隱私防護 App，零第三方執行期依賴。`2.0.0-rc3` 候選的本機簽章 APK 為 **98,977 bytes（98.98 KB／96.66 KiB）**。待機 CPU、PSS、耗電與裝置相容性目標見 [W6 實機驗收](docs/W6_AUDIT_AND_ACCEPTANCE.md)。
 
 *Local DNS-only VPN ad and privacy blocker for Android, with no third-party runtime dependencies.*
 
@@ -53,7 +53,7 @@ export ANDROID_HOME=/path/to/android-sdk
 編譯腳本會依序完成：
 1. `aapt2` 資源編譯與連結
 2. `javac` 編譯主程式
-3. 執行 9 組 JVM 測試與 `RuleMatchBenchmark`
+3. 執行 9 組 JVM 測試（含並發、取消與 TLS loopback）和 `RuleMatchBenchmark`
 4. `d8` 轉譯為 `classes.dex`
 5. `zipalign` 對齊、`apksigner` v2／v3 簽章驗證，並在 `build/APK-INFO.txt` 記錄套件、版本與憑證 SHA-256
 
@@ -62,8 +62,8 @@ export ANDROID_HOME=/path/to/android-sdk
 - 預設金鑰位於 `${XDG_CONFIG_HOME:-$HOME/.config}/adshield-vpn/local-signing.keystore`。首次建置以目錄 `700`、金鑰 `600` 建立，後續建置沿用同一檔案。請備份金鑰並保存在 Git 與 `build/` 之外。
 - 如果舊版的 `build/debug.keystore` 仍在，先將舊金鑰移出 `build/`。若其憑證與已安裝版本相符，可透過 `KEYSTORE_PATH` 沿用原簽章。
 - 自訂金鑰可用 `KEYSTORE_PATH`、`KEY_ALIAS`、`KEYSTORE_PASS`、`KEY_PASS`。定期建置可設 `REQUIRE_EXISTING_KEYSTORE=1` 及 `EXPECTED_CERT_SHA256=<64 位十六進位指紋>`，讓缺少金鑰或指紋不符的建置直接失敗。
-- 原地升級需要同套件、相容簽章與遞增的發布版本碼。`v1.0.2`、`2.0.0-rc1`、`2.0.0-rc2` 的 `versionCode` 分別為 `3`、`4`、`5`。若舊 APK 使用已遺失的臨時金鑰，請先匯出自訂黑白名單，再由使用者解除安裝、重新安裝並匯入。解除安裝會刪除其他本機設定與統計；如仍有原金鑰，可保留簽章路徑並驗證原地升級。
-- GitHub 正式發行要求 `RELEASE_KEYSTORE_B64`。有設定 `RELEASE_CERT_SHA256` 時會比對指紋。發行附 `APK-INFO.txt` 與 `SHA256SUMS.txt`。`ci-debug` 預覽使用暫時的簽章身分，請以同一持久化金鑰產出的 APK 驗收後續升級。
+- 原地升級需要同套件、相容簽章與遞增的發布版本碼。`v1.0.2`、`2.0.0-rc1`、`2.0.0-rc2`、`2.0.0-rc3` 的 `versionCode` 分別為 `3`、`4`、`5`、`6`。若舊 APK 使用已遺失的臨時金鑰，請先匯出自訂黑白名單，再由使用者解除安裝、重新安裝並匯入。解除安裝會刪除其他本機設定與統計；如仍有原金鑰，可保留簽章路徑並驗證原地升級。
+- GitHub 正式發行要求 `RELEASE_KEYSTORE_B64` 與 W6 驗收證據。有設定 `RELEASE_CERT_SHA256` 時會比對指紋。發行附 `APK-INFO.txt` 與 `SHA256SUMS.txt`。`ci-debug` 預覽使用暫時的簽章身分，請以同一持久化金鑰產出的 APK 驗收後續升級。
 
 ---
 

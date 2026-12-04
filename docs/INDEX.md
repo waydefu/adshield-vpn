@@ -3,10 +3,10 @@
 | Document | Purpose |
 | :--- | :--- |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Immutable v2.0 architectural contract, hard redlines, and preserved features (#3) |
-| [ROADMAP.md](ROADMAP.md) | W0–W6 phased (including W5.5) execution plan, dependency gates, and evidence ledger (#3–#10) |
+| [ROADMAP.md](ROADMAP.md) | W0–W6 phased (including W5.5 and W5.6) execution plan, dependency gates, and evidence ledger (#3–#10) |
 | [STATS_MODEL.md](STATS_MODEL.md) | Mutually exclusive outcomes, raw vs dedup granularity, ratio formula, and invariants (#4, #6) |
-| [BENCHMARKS.md](BENCHMARKS.md) | v1.0.2/W0–W5.5 baselines, reproducible measurement methodology, Android 8–16 matrix, and rule inventory (#4, #10) |
-| [W6_AUDIT_AND_ACCEPTANCE.md](W6_AUDIT_AND_ACCEPTANCE.md) | W6 static security/redline audit, Ponytail debt ledger, and blocking F8 Ultra device acceptance gates (#10) |
+| [BENCHMARKS.md](BENCHMARKS.md) | v1.0.2/W0–W5.6 baselines, reproducible measurement methodology, Android 8–16 matrix, and rule inventory (#4, #10) |
+| [W6_AUDIT_AND_ACCEPTANCE.md](W6_AUDIT_AND_ACCEPTANCE.md) | W6 audit, Ponytail debt, device acceptance and GA release evidence (#10) |
 | [../README.md](../README.md) | User overview, installation, signing and upgrades |
 | [../CONTRIBUTING.md](../CONTRIBUTING.md) | Contribution & PR guidelines |
 | [../SECURITY.md](../SECURITY.md) | Privacy model and vulnerability reporting |

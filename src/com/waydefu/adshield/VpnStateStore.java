@@ -199,9 +199,11 @@ public final class VpnStateStore {
 
     // For JVM tests without Android Context
     public void attachStorageDirForTest(File dir) {
-        synchronized (stateLock) {
-            historyStore.attachStorageDir(dir);
-            storageInitialized = true;
+        synchronized (ioLock) {
+            synchronized (stateLock) {
+                historyStore.attachStorageDir(dir);
+                storageInitialized = true;
+            }
         }
     }
 
@@ -356,7 +358,7 @@ public final class VpnStateStore {
                 pendingWritesSinceFlush++;
                 if (pendingWritesSinceFlush >= FLUSH_BATCH_THRESHOLD) {
                     pendingWritesSinceFlush = 0;
-                    scheduleAsyncFlush();
+                    flushHistoryAsync();
                 }
             }
         }
@@ -393,7 +395,7 @@ public final class VpnStateStore {
         }
     }
 
-    private void scheduleAsyncFlush() {
+    public void flushHistoryAsync() {
         if (flushScheduled.compareAndSet(false, true)) {
             flushExecutor.execute(() -> {
                 flushScheduled.set(false);
@@ -414,35 +416,26 @@ public final class VpnStateStore {
         }
     }
 
-    /**
-     * Flushes dirty history snapshots completely OFF stateLock so DNS packet handling never blocks on disk I/O.
-     * Serializes disk mutations on ioLock and verifies clearEpoch to prevent cleared history resurrection.
-     */
+    /** Captures and commits in disk order. Only the in-memory steps hold stateLock. */
     public boolean flushHistoryNow() {
-        StatsHistoryStore.PersistedSnapshot snap;
-        synchronized (stateLock) {
-            snap = historyStore.captureSnapshotForDisk();
-            pendingWritesSinceFlush = 0;
-            if (snap == null) {
-                return true;
-            }
-        }
-        boolean written;
         synchronized (ioLock) {
-            written = StatsHistoryStore.writeSnapshotToDisk(snap, historyStore::getClearEpoch);
-        }
-        synchronized (stateLock) {
-            if (written) {
-                historyStore.markFlushedIfUnchanged(snap.mutationSeq);
-                consecutiveFlushFailures = 0;
-                return true;
+            StatsHistoryStore.PersistedSnapshot snap;
+            synchronized (stateLock) {
+                snap = historyStore.captureSnapshotForDisk();
+                pendingWritesSinceFlush = 0;
             }
-            if (historyStore.getClearEpoch() != snap.clearEpoch) {
-                consecutiveFlushFailures = 0;
-                return false;
+            if (snap == null) return true;
+
+            boolean written = StatsHistoryStore.writeSnapshotToDisk(snap, historyStore::getClearEpoch);
+            synchronized (stateLock) {
+                if (written) {
+                    historyStore.markFlushedIfUnchanged(snap.mutationSeq);
+                    consecutiveFlushFailures = 0;
+                } else if (historyStore.getClearEpoch() == snap.clearEpoch) {
+                    consecutiveFlushFailures++;
+                }
+                return written;
             }
-            consecutiveFlushFailures++;
-            return false;
         }
     }
 
@@ -453,7 +446,6 @@ public final class VpnStateStore {
     }
 
     public void clearLogs() {
-        File fileToDelete;
         synchronized (stateLock) {
             recentQueries.clear();
             recentBurstMap.clear();
@@ -468,11 +460,9 @@ public final class VpnStateStore {
             cacheHitCount = 0L;
             pendingWritesSinceFlush = 0;
             consecutiveFlushFailures = 0;
-            fileToDelete = historyStore.clearInMemoryAndAdvanceEpoch();
+            historyStore.clearInMemoryAndAdvanceEpoch();
         }
-        synchronized (ioLock) {
-            StatsHistoryStore.deleteFilesOnDisk(fileToDelete);
-        }
+        flushHistoryAsync();
         notifyNow();
     }
 

@@ -216,37 +216,17 @@ public final class StatsHistoryStore {
         return dirty;
     }
 
-    /**
-     * Clears in-memory state and advances clearEpoch so any in-flight background flush is aborted.
-     * Caller deletes the backing file under its I/O lock via {@link #deleteFilesOnDisk(File)}.
-     */
-    public File clearInMemoryAndAdvanceEpoch() {
+    /** Marks the cleared history dirty so the next ordered write removes the old data. */
+    public void clearInMemoryAndAdvanceEpoch() {
         days.clear();
-        dirty = false;
+        dirty = storageFile != null;
         mutationSeq++;
         clearEpoch.incrementAndGet();
-        return storageFile;
-    }
-
-    public static void deleteFilesOnDisk(File targetFile) {
-        if (targetFile == null) return;
-        File parent = targetFile.getParentFile();
-        if (parent != null) {
-            File tmp = new File(parent, FILE_NAME + ".tmp");
-            if (tmp.exists()) {
-                //noinspection ResultOfMethodCallIgnored
-                tmp.delete();
-            }
-        }
-        if (targetFile.exists()) {
-            //noinspection ResultOfMethodCallIgnored
-            targetFile.delete();
-        }
     }
 
     public void clear() {
-        File f = clearInMemoryAndAdvanceEpoch();
-        deleteFilesOnDisk(f);
+        clearInMemoryAndAdvanceEpoch();
+        saveToDisk();
     }
 
     public void recordRaw(long nowMs, VpnStateStore.Outcome outcome, boolean cacheHit, TimeZone tz) {
@@ -440,6 +420,16 @@ public final class StatsHistoryStore {
         if (snap == null || snap.targetFile == null) return true;
         if (currentClearEpoch != null && currentClearEpoch.getAsLong() != snap.clearEpoch) {
             return false;
+        }
+
+        if (snap.dayCopies.isEmpty()) {
+            try {
+                Files.deleteIfExists(new File(snap.targetFile.getParentFile(), FILE_NAME + ".tmp").toPath());
+                Files.deleteIfExists(snap.targetFile.toPath());
+                return true;
+            } catch (IOException e) {
+                return false;
+            }
         }
 
         byte[] data = serializeWithinBudget(snap.dayCopies, MAX_STORAGE_BYTES);

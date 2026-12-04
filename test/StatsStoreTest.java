@@ -4,6 +4,7 @@ import com.waydefu.adshield.VpnStateStore;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.Map;
@@ -11,6 +12,7 @@ import java.util.TimeZone;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -358,7 +360,59 @@ public final class StatsStoreTest {
         assertTrue(zero.getRawTotal() == 0 && zero.getDedupTotal() == 0 && zero.recentQueries.isEmpty(),
                 "clearLogs leaves atomic zero state");
 
-        System.out.println("ALL_STATS_STORE_TESTS_PASS (W0+W2+W5.5 reconciliation, off-lock persistence, degradation, rollover & concurrency)");
+        testOrderedFlushAndClear(store);
+
+        System.out.println("ALL_STATS_STORE_TESTS_PASS (W0+W2+W5.5+W5.6 reconciliation, off-lock persistence, degradation, rollover & concurrency)");
+    }
+
+    private static void testOrderedFlushAndClear(VpnStateStore store) throws Exception {
+        Field field = VpnStateStore.class.getDeclaredField("ioLock");
+        field.setAccessible(true);
+        Object ioLock = field.get(store);
+        File dir = Files.createTempDirectory("adshield-w56-order").toFile();
+        try {
+            store.attachStorageDirForTest(dir);
+            store.clearLogs();
+            store.flushHistoryNow();
+            store.recordQuery("a.test", VpnStateStore.Outcome.ALLOWED);
+            FutureTask<Boolean> waitingFlush = new FutureTask<>(store::flushHistoryNow);
+            Thread writer = new Thread(waitingFlush);
+            synchronized (ioLock) {
+                writer.start();
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                while (writer.getState() != Thread.State.BLOCKED && System.nanoTime() < deadline) Thread.sleep(1);
+                assertTrue(writer.getState() == Thread.State.BLOCKED, "A is waiting for disk ownership");
+                store.recordQuery("b.test", VpnStateStore.Outcome.ALLOWED);
+                assertTrue(store.flushHistoryNow(), "B committed while A was waiting");
+            }
+            assertTrue(waitingFlush.get(5, TimeUnit.SECONDS), "A finished");
+            assertTrue(diskAllowed(dir) == 2 && !store.isHistoryDirty(), "older writer must preserve committed B");
+
+            FutureTask<Void> clear = new FutureTask<>(store::clearLogs, null);
+            synchronized (ioLock) {
+                new Thread(clear).start();
+                clear.get(5, TimeUnit.SECONDS); // UI clear must return while another thread holds the disk lock.
+                store.recordQuery("c.test", VpnStateStore.Outcome.ALLOWED);
+                assertTrue(store.flushHistoryNow(), "C committed before the queued async flush could run");
+            }
+            assertTrue(store.flushHistoryNow() && diskAllowed(dir) == 1 && !store.isHistoryDirty(),
+                    "no delayed clear deletes records written after it");
+
+            File blocker = new File(dir, "stats_history.txt.tmp");
+            assertTrue(blocker.mkdir() && new File(blocker, "child").createNewFile(), "clear failure fixture");
+            store.clearLogs();
+            assertTrue(!store.flushHistoryNow() && store.isHistoryDirty(), "failed clear remains pending");
+            deleteRecursive(blocker);
+            assertTrue(store.flushHistoryNow() && diskAllowed(dir) == 0 && !store.isHistoryDirty(), "clear retry commits");
+        } finally {
+            deleteRecursive(dir);
+        }
+    }
+
+    private static long diskAllowed(File dir) {
+        StatsHistoryStore disk = new StatsHistoryStore();
+        disk.attachStorageDir(dir);
+        return disk.buildSummary(StatsHistoryStore.Range.ALL_TIME, System.currentTimeMillis(), TimeZone.getDefault()).allowed;
     }
 
     private static void deleteRecursive(File f) {

@@ -1,11 +1,10 @@
-import com.waydefu.adshield.BlocklistEngine;
-import com.waydefu.adshield.DnsCache;
-import com.waydefu.adshield.DnsPacket;
-import com.waydefu.adshield.DnsResolutionCoordinator;
-import com.waydefu.adshield.VpnStateStore;
+package com.waydefu.adshield;
 
 import java.io.ByteArrayOutputStream;
+import java.net.DatagramSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
@@ -382,11 +381,56 @@ public final class DnsRaceCompatW55Test {
         assertTrue(DnsPacket.parseIncomingDns(v4Frag, v4Frag.length) == null, "IPv4 MF=1 fragment rejected");
     }
 
+    private static void testSessionCallbacks() throws InterruptedException {
+        ArrayDeque<Runnable> mainQueue = new ArrayDeque<>();
+        VpnSessionEvents<Object> sessions = new VpnSessionEvents<>(mainQueue::add);
+        Object old = new Object();
+        Object restarted = new Object();
+        Object rebuilt = new Object();
+        AtomicInteger globals = new AtomicInteger();
+        sessions.set(old);
+        Thread reader = new Thread(() -> sessions.post(old, globals::incrementAndGet));
+        reader.start();
+        reader.join();
+        sessions.set(null); // Stop.
+        sessions.set(restarted);
+        mainQueue.remove().run();
+        assertTrue(globals.get() == 0, "late TUN failure cannot stop a restarted session");
+        Thread revoke = new Thread(() -> sessions.post(restarted, globals::incrementAndGet));
+        revoke.start();
+        revoke.join();
+        sessions.set(rebuilt); // Scope replacement before a pending revoke is processed.
+        mainQueue.remove().run();
+        assertTrue(globals.get() == 0, "old scope revoke cannot stop the active session");
+        sessions.post(rebuilt, globals::incrementAndGet);
+        mainQueue.remove().run();
+        assertTrue(globals.get() == 1, "current revoke reaches lifecycle handler");
+    }
+
+    private static void testRetiredResolver() {
+        AtomicInteger sockets = new AtomicInteger();
+        UpstreamDnsResolver resolver = new UpstreamDnsResolver(new UpstreamDnsResolver.SocketProtector() {
+            public boolean protectUdp(DatagramSocket socket) { sockets.incrementAndGet(); return false; }
+            public boolean protectTcp(Socket socket) { sockets.incrementAndGet(); return false; }
+        });
+        byte[] query = new byte[12];
+        long oldGeneration = resolver.getDotGeneration();
+        resolver.closeConnections();
+        assertTrue(resolver.resolve(UpstreamDnsResolver.Mode.CUSTOM_DOT, "127.0.0.1#dns.localtest", query, oldGeneration) == null,
+                "a caller delayed before opening its socket cannot enter the new generation");
+        resolver.shutdown();
+        resolver.closeConnections();
+        assertTrue(resolver.queryDot("127.0.0.1", 853, "dns.localtest", query) == null && sockets.get() == 0,
+                "retired session never reopens a socket");
+    }
+
     public static void main(String[] args) throws Exception {
         testRuleChangeMidFlightDoesNotPolluteCache();
         testNetworkSwitchNoCrossGenerationCoalesce();
         testSameGenerationCoalesceAndPauseResumeRace();
         testSingleAppFailClosedAndScopePolicy();
+        testSessionCallbacks();
+        testRetiredResolver();
         testIpv6ExtensionHeadersAndPacketBounds();
         System.out.println("ALL_DNS_RACE_COMPAT_W55_TESTS_PASS");
     }

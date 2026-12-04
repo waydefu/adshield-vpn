@@ -1,0 +1,136 @@
+import copy
+import importlib.util
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from zipfile import ZipFile
+
+spec = importlib.util.spec_from_file_location("gate", Path(__file__).resolve().parents[1] / "scripts/verify-ga.py")
+gate = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(gate)
+
+
+class ReleaseGateTest(unittest.TestCase):
+    def git(self, *args):
+        return subprocess.check_output(["git", *args], text=True, stderr=subprocess.DEVNULL).strip()
+
+    def setUp(self):
+        original = Path.cwd()
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        os.chdir(temp.name)
+        self.addCleanup(os.chdir, original)
+        self.git("init", "-q")
+        self.git("config", "user.name", "Fixture")
+        self.git("config", "user.email", "fixture@example.test")
+        self.manifest = Path("AndroidManifest.xml")
+        self.manifest.write_text('<manifest xmlns:android="http://schemas.android.com/apk/res/android" '
+                                 'package="com.waydefu.adshield" android:versionName="2.0.0-rc3" '
+                                 'android:versionCode="6"><application /></manifest>')
+        self.git("add", ".")
+        self.git("commit", "-qm", "W5.5 fixture")
+        w55 = self.git("rev-parse", "HEAD")
+        self.git("commit", "--allow-empty", "-qm", "W5.6 candidate fixture")
+        rc = self.git("rev-parse", "HEAD")
+        self.manifest.write_text(self.manifest.read_text().replace('2.0.0-rc3', '2.0.0').replace('Code="6"', 'Code="7"'))
+        self.git("add", ".")
+        self.git("commit", "-qm", "GA fixture")
+        ga = self.git("rev-parse", "HEAD")
+        self.apk = Path("candidate.apk")
+        with ZipFile(self.apk, "w") as archive:
+            archive.writestr("classes.dex", b"fixture")
+        self.metadata = Path("APK-INFO.txt")
+        self.metadata.write_text("package=com.waydefu.adshield\nversionCode=7\nversionName=2.0.0\n"
+                                 f"certSha256={'a'*64}\nsignedMode=release\n")
+        self.decision = {
+            "status": "PASS", "engineering": {"18": w55, "23": rc},
+            "candidate": {"commit": rc, "apkSha256": "b"*64, "certSha256": "a"*64, "apkBytes": 98_977, "report": 11,
+                          "checks": dict.fromkeys(gate.DEVICE_GATES, "PASS")},
+            "release": {"commit": ga, "tag": "v2.0.0", "ciRun": 33, "payloadSha256": gate.payload_digest(self.apk)},
+        }
+        self.report = {"issue_url": "https://api.github.com/repos/owner/repo/issues/10", "body": f"{rc} {'b'*64} {'a'*64}"}
+        self.ci = {"path": ".github/workflows/ci.yml", "event": "push", "head_branch": "main",
+                   "head_sha": ga, "status": "completed", "conclusion": "success"}
+        self.issues = dict.fromkeys(("issues/18", "issues/23", "issues/10"),
+                                   {"state": "closed", "state_reason": "completed"})
+
+    def verify(self, *, responses=None, author="owner", decision=True):
+        record = f"{gate.MARKER}\n{json.dumps(self.decision)}"
+        data = {**self.issues, "issues/comments/11": self.report, "actions/runs/33": self.ci,
+                "issues/10/comments?per_page=100": [[{"id": 12, "user": {"login": author}, "body": record}]] if decision else []}
+        with patch.object(gate, "api", side_effect=lambda repo, path, *flags: (responses or {}).get(path, data[path])):
+            gate.verify("owner/repo", "owner", "v2.0.0", self.apk, self.metadata)
+
+    def test_approved_candidate_and_ga(self):
+        self.verify()
+
+    def test_closed_alone_non_owner_and_unverified_are_insufficient(self):
+        with self.assertRaisesRegex(ValueError, "owner acceptance"):
+            self.verify(decision=False)
+        with self.assertRaisesRegex(ValueError, "owner acceptance"):
+            self.verify(author="other")
+        self.decision["candidate"]["checks"]["battery24h"] = "NOT VERIFIED"
+        with self.assertRaisesRegex(ValueError, "device gate unverified"):
+            self.verify()
+
+    def test_superseding_fail(self):
+        failed = copy.deepcopy(self.decision)
+        failed["status"] = "FAIL"
+        comments = [[{"id": n, "user": {"login": "owner"}, "body": f"{gate.MARKER}\n{json.dumps(data)}"}]
+                    for n, data in ((12, self.decision), (13, failed))]
+        with self.assertRaisesRegex(ValueError, "not PASS"):
+            self.verify(responses={"issues/10/comments?per_page=100": comments})
+
+    def test_open_issue_and_api_failure(self):
+        for path in self.issues:
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "completed status"):
+                self.verify(responses={path: {"state": "open", "state_reason": None}})
+        with patch.object(gate, "api", side_effect=subprocess.CalledProcessError(1, "gh api")):
+            with self.assertRaises(subprocess.CalledProcessError):
+                gate.verify("owner/repo", "owner", "v2.0.0", self.apk, self.metadata)
+
+    def test_wrong_commit_report_ci_signer_or_payload(self):
+        original = self.decision["release"]["commit"]
+        self.decision["release"]["commit"] = "f"*40
+        with self.assertRaisesRegex(ValueError, "commit/tag mismatch"):
+            self.verify()
+        self.decision["release"]["commit"] = original
+        with self.assertRaisesRegex(ValueError, "test report"):
+            self.verify(responses={"issues/comments/11": {**self.report, "body": "other APK"}})
+        with self.assertRaisesRegex(ValueError, "CI did not pass"):
+            self.verify(responses={"actions/runs/33": {**self.ci, "head_sha": "e"*40}})
+        with ZipFile(self.apk, "a") as archive:
+            archive.writestr("extra", "unexpected")
+        with self.assertRaisesRegex(ValueError, "payload differs"):
+            self.verify()
+        self.metadata.write_text(self.metadata.read_text().replace("a"*64, "c"*64))
+        with self.assertRaisesRegex(ValueError, "identity mismatch"):
+            self.verify()
+
+    def test_candidate_size_limit(self):
+        self.decision["candidate"]["apkBytes"] = 100_001
+        with self.assertRaisesRegex(ValueError, "exceeds the 100,000-byte target"):
+            self.verify()
+
+    def test_manifest_permission_and_code_change_require_new_candidate(self):
+        Path("program.java").write_text("unexpected production change")
+        self.git("add", "program.java")
+        self.git("commit", "-qm", "code changed")
+        self.decision["release"]["commit"] = self.git("rev-parse", "HEAD")
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.verify()
+        self.git("revert", "--no-edit", "HEAD")
+        self.manifest.write_text(self.manifest.read_text().replace("<application />", "<application android:allowBackup=\"true\" />"))
+        self.git("add", "AndroidManifest.xml")
+        self.git("commit", "-qm", "manifest changed")
+        self.decision["release"]["commit"] = self.git("rev-parse", "HEAD")
+        with self.assertRaisesRegex(ValueError, "manifest differs"):
+            self.verify()
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

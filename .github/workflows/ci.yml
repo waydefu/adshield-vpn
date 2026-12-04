@@ -88,6 +88,9 @@ jobs:
           print(f"Blocklist + manifest check passed: {len(seen_domains)} rules, {len(actual_bytes)} bytes")
           PY
 
+      - name: Verify GA release gate fixtures
+        run: python3 -B test/ReleaseGateTest.py
+
       - name: Ensure Android SDK platform 34 and build-tools are available
         run: |
           SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"

@@ -186,7 +186,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
     @Override
     protected void onStop() {
         VpnStateStore.getInstance().removeListener(this);
-        VpnStateStore.getInstance().flushHistoryNow();
+        VpnStateStore.getInstance().flushHistoryAsync();
         super.onStop();
     }
 

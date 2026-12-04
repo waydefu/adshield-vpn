@@ -13,6 +13,8 @@ on:
 
 permissions:
   contents: write
+  issues: read
+  actions: read
 
 jobs:
   release:
@@ -39,6 +41,7 @@ jobs:
         uses: actions/checkout@v5
         with:
           ref: refs/tags/${{ steps.meta.outputs.tag }}
+          fetch-depth: 0
 
       - name: Set up JDK 21
         uses: actions/setup-java@v5
@@ -106,6 +109,12 @@ jobs:
           PRERELEASE: ${{ steps.meta.outputs.prerelease }}
         run: |
           set -o pipefail
+          if [[ "$PRERELEASE" == false ]]; then
+            python3 scripts/verify-ga.py "$GITHUB_REPOSITORY" "$GITHUB_REPOSITORY_OWNER" "$TAG" \
+              "build/$APK_NAME" build/APK-INFO.txt
+          fi
+          git fetch --no-tags origin "refs/tags/$TAG"
+          test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$(git rev-parse HEAD)"
           assets=("build/$APK_NAME" build/SHA256SUMS.txt build/APK-INFO.txt)
           if gh release view "$TAG" >/dev/null 2>&1; then
             existing_info=$(gh release download "$TAG" --pattern APK-INFO.txt --output -)
