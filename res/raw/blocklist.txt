@@ -1,304 +1,351 @@
-# AdShield Curated Blocklist (Domain + Subdomain suffix matching)
-# Carefully curated for Android mobile + web ads & trackers
-# Safe: excludes core auth, CDN, Play Store, and app deep-link domains
+# AdShield Curated Blocklist v2.0.0-w1
+# Format: id|domain|provider|category|region
+# Categories: ad | tracker | analytics | system_ad
+# License: MIT (curated original list; excludes core auth, CDN, payment, chat & deep-link domains)
 
-# --- Google AdMob / DoubleClick / GAM / AdSense / Firebase Telemetry ---
-doubleclick.net
-googlesyndication.com
-googleadservices.com
-adservice.google.com
-adservice.google.com.tw
-adservice.google.co.jp
-adservice.google.co.kr
-adservice.google.com.hk
-adservice.google.com.sg
-admob.com
-ads.google.com
-adtrafficquality.google
-fundingchoicesmessages.google.com
-imasdk.googleapis.com
-app-measurement.com
-app-analytics-services.com
-analytics.google.com
-google-analytics.com
-ssl.google-analytics.com
-www.google-analytics.com
-www.googletagmanager.com
-adsensecustomsearchads.com
-2mdn.net
-firebaselogging.googleapis.com
-firebaselogging-pa.googleapis.com
-crashlyticsreports-pa.googleapis.com
-
-# --- Mobile Ad Networks & Mediation ---
-applovin.com
-applvn.com
-unityads.unity3d.com
-ironsrc.com
-ironsrc.mobi
-supersonicads.com
-vungle.com
-liftoff.io
-pangleglobal.com
-pangle.io
-pangle-ads.com
-pangolin-sdk-toutiao.com
-pangolin-sdk-toutiao-b.com
-csjplatform.com
-mbridge.com
-mintegral.com
-rayjump.com
-mtgglobals.com
-an.facebook.com
-ads.facebook.com
-pixel.facebook.com
-inmobi.com
-inmobicdn.net
-chartboost.com
-tapjoy.com
-tapjoyads.com
-adcolony.com
-fyber.com
-inner-active.mobi
-moloco.com
-bidmachine.io
-smaato.net
-tradplusad.com
-anythinktech.com
-toponad.com
-startappservice.com
-startappexchange.com
-start.io
-an.yandex.ru
-ads.yandex.ru
-ads.yahoo.com
-adserver.yahoo.com
-analytics.yahoo.com
-advertising.com
-amazon-adsystem.com
-aan.amazon.com
-device-metrics-us.amazon.com
-fls-na.amazon.com
-ad.gdt.qq.com
-e.qq.com
-t.gdt.qq.com
-mi.gdt.qq.com
-v.gdt.qq.com
-adsmind.ugdtimg.com
-beacon.qq.com
-tpstelemetry.tencent.com
-ads.heytapmobi.com
-adx.ads.heytapmobi.com
-ads.mopub.com
-ad.admitad.com
-
-# --- Major Web Ad Exchanges & Popups ---
-pubmatic.com
-openx.net
-criteo.com
-criteo.net
-taboola.com
-outbrain.com
-outbrainimg.com
-adnxs.com
-rubiconproject.com
-casalemedia.com
-indexww.com
-3lift.com
-triplelift.com
-sharethrough.com
-smartadserver.com
-teads.tv
-spotxchange.com
-springserve.com
-media.net
-revcontent.com
-mgid.com
-propellerads.com
-popads.net
-popcash.net
-exoclick.com
-juicyads.com
-trafficjunky.net
-adsterra.com
-onetag-sys.com
-gumgum.com
-kargo.com
-yieldmo.com
-sovrn.com
-lijit.com
-sonobi.com
-contextweb.com
-rhythmone.com
-undertone.com
-adform.net
-flashtalking.com
-sizmek.com
-serving-sys.com
-moatads.com
-doubleverify.com
-adsafeprotected.com
-scorecardresearch.com
-quantserve.com
-omtrdc.net
-demdex.net
-krxd.net
-bluekai.com
-exelator.com
-rlcdn.com
-tapad.com
-crwdcntrl.net
-agkn.com
-eyeota.net
-lotame.com
-bidswitch.net
-adroll.com
-quantcount.com
-everesttech.net
-ads-twitter.com
-ads-api.twitter.com
-analytics.twitter.com
-ads.linkedin.com
-px.ads.linkedin.com
-bat.bing.com
-ads.msn.com
-ads.reddit.com
-events.reddit.com
-ads.tiktok.com
-analytics.tiktok.com
-business-api.tiktok.com
-mon.byteoversea.com
-log.byteoversea.com
-log-va.tiktokv.com
-mon-va.tiktokv.com
-mcs-va.tiktokv.com
-log.snssdk.com
-ad.toutiao.com
-ads.pinterest.com
-ct.pinterest.com
-log.pinterest.com
-trk.pinterest.com
-tr.snapchat.com
-adsapi.snapchat.com
-app-analytics-v2.snapchat.com
-sc-static.net
-ads.spotify.com
-adeventtracker.spotify.com
-pixel.spotify.com
-log2.spotify.com
-
-# --- Taiwan / Japan / Korea / Asia Ad Networks ---
-ad.line.me
-ads.line.me
-lan.line.me
-analytics.line.me
-ad.line-scdn.net
-nelo2-col.linecorp.com
-tenmax.io
-scupio.com
-ad.bridgewell.com
-bridgewell.com
-dable.io
-popin.cc
-onead.com.tw
-ad-specs.guoshipartners.com
-doublemax.net
-clickforce.com.tw
-cdn.holmesmind.com
-ad.ettoday.net
-ad2.aplus.tw
-sitemaji.com
-appier.net
-ad.gamer.com.tw
-ad2.gamer.com.tw
-ad.udn.com
-ad.ltn.com.tw
-pv.ltn.com.tw
-ad.chinatimes.com
-ad.setn.com
-ad.tvbs.com.tw
-ad.nownews.com
-ad.mobile01.com
-ads.dcard.tw
-ad.pixnet.net
-s.pixanalytics.com
-ad.momoshop.com.tw
-ad.591.com.tw
-ad.104.com.tw
-ad.kakaocdn.net
-ad.daum.net
-track.tiara.kakao.com
-stat.tiara.kakao.com
-bc.ad.daum.net
-display.ad.daum.net
-ad.naver.com
-siape.veta.naver.com
-wcs.naver.net
-ad.yahoo.co.jp
-yads.c.yimg.jp
-yads.yahoo.co.jp
-ad.nend.net
-sp.gmossp-sp.jp
-ads.smartnews.com
-ad.pixiv.net
-imp.pixiv.net
-analytics.pixiv.net
-
-# --- Attribution, Analytics & Telemetry Trackers (Safe subset) ---
-app.adjust.com
-app.appsflyer.com
-launches.appsflyer.com
-events.appsflyer.com
-inapps.appsflyer.com
-conversions.appsflyer.com
-core.airbridge.io
-sdk.airbridge.io
-api.amplitude.com
-api2.amplitude.com
-api.mixpanel.com
-api-js.mixpanel.com
-cdn.mxpnl.com
-api.segment.io
-cdn.segment.com
-browser-intake-datadoghq.com
-rum.browser-intake-datadoghq.com
-logs.browser-intake-datadoghq.com
-data.flurry.com
-kochava.com
-singular.net
-tenjin.io
-clarity.ms
-hotjar.com
-fullstory.com
-bam.nr-data.net
-js-agent.newrelic.com
-stats.wp.com
-pixel.wp.com
-telemetry.microsoft.com
-vortex.data.microsoft.com
-events.data.microsoft.com
-mobile.pipe.aria.microsoft.com
-browser.events.data.msn.com
-incoming.telemetry.mozilla.org
-telemetry.mozilla.org
-ads.mozilla.org
-
-# --- Xiaomi / HyperOS System Ads ---
-ad.xiaomi.com
-ad1.xiaomi.com
-ad.intl.xiaomi.com
-ad.mi.com
-api.ad.xiaomi.com
-sdkconfig.ad.xiaomi.com
-sdkconfig.ad.intl.xiaomi.com
-tracking.miui.com
-tracking.intl.miui.com
-adv.sec.miui.com
-data.mistat.xiaomi.com
-data.mistat.intl.xiaomi.com
-sa.api.intl.miui.com
-a.stat.xiaomi.com
-abtest.mistat.xiaomi.com
-abtest.mistat.intl.xiaomi.com
-globalapi.ad.xiaomi.com
-new.api.ad.xiaomi.com
+ad-0001|doubleclick.net|Google AdMob|ad|global
+ad-0002|googlesyndication.com|Google AdMob|ad|global
+ad-0003|googleadservices.com|Google Ads|ad|global
+ad-0004|adservice.google.com|Google Ads|ad|global
+ad-0005|adservice.google.com.tw|Google Ads|ad|tw
+ad-0006|adservice.google.co.jp|Google Ads|ad|jp
+ad-0007|adservice.google.co.kr|Google Ads|ad|kr
+ad-0008|adservice.google.com.hk|Google Ads|ad|asia
+ad-0009|adservice.google.com.sg|Google Ads|ad|asia
+ad-0010|admob.com|Google AdMob|ad|global
+ad-0011|ads.google.com|Google Ads|ad|global
+ad-0012|adtrafficquality.google|Google AdMob|ad|global
+ad-0013|fundingchoicesmessages.google.com|Google Ads|ad|global
+ad-0014|imasdk.googleapis.com|Google IMA|ad|global
+ad-0015|adsensecustomsearchads.com|Google AdSense|ad|global
+ad-0016|2mdn.net|Google AdMob|ad|global
+an-0001|app-measurement.com|Google Analytics|analytics|global
+an-0002|app-analytics-services.com|Google Analytics|analytics|global
+an-0003|analytics.google.com|Google Analytics|analytics|global
+an-0004|google-analytics.com|Google Analytics|analytics|global
+an-0005|www.googletagmanager.com|Google Tag Manager|analytics|global
+an-0006|firebaselogging.googleapis.com|Firebase Telemetry|analytics|global
+an-0007|firebaselogging-pa.googleapis.com|Firebase Telemetry|analytics|global
+an-0008|crashlyticsreports-pa.googleapis.com|Firebase Crashlytics|analytics|global
+ad-0017|applovin.com|AppLovin|ad|global
+ad-0018|applvn.com|AppLovin|ad|global
+ad-0019|unityads.unity3d.com|Unity Ads|ad|global
+an-0009|cdp.cloud.unity3d.com|Unity Analytics|analytics|global
+an-0010|data-optout-service.uca.cloud.unity3d.com|Unity Analytics|analytics|global
+ad-0020|ironsrc.com|ironSource|ad|global
+ad-0021|ironsrc.mobi|ironSource|ad|global
+ad-0022|supersonicads.com|ironSource|ad|global
+ad-0023|vungle.com|Vungle / Liftoff|ad|global
+ad-0024|liftoff.io|Vungle / Liftoff|ad|global
+ad-0025|pangleglobal.com|Pangle|ad|global
+ad-0026|pangle.io|Pangle|ad|global
+ad-0027|pangle-ads.com|Pangle|ad|global
+ad-0028|pangolin-sdk-toutiao.com|Pangle|ad|cn
+ad-0029|pangolin-sdk-toutiao-b.com|Pangle|ad|cn
+ad-0030|csjplatform.com|Pangle|ad|cn
+ad-0031|mbridge.com|Mintegral|ad|global
+ad-0032|mintegral.com|Mintegral|ad|global
+ad-0033|rayjump.com|Mintegral|ad|global
+ad-0034|mtgglobals.com|Mintegral|ad|global
+ad-0035|an.facebook.com|Meta Ads|ad|global
+ad-0036|ads.facebook.com|Meta Ads|ad|global
+tr-0001|pixel.facebook.com|Meta Ads|tracker|global
+ad-0037|inmobi.com|InMobi|ad|global
+ad-0038|inmobicdn.net|InMobi|ad|global
+ad-0039|chartboost.com|Chartboost|ad|global
+ad-0040|tapjoy.com|Tapjoy|ad|global
+ad-0041|tapjoyads.com|Tapjoy|ad|global
+ad-0042|adcolony.com|AdColony|ad|global
+ad-0043|fyber.com|DT / Fyber|ad|global
+ad-0044|inner-active.mobi|DT / Fyber|ad|global
+ad-0045|moloco.com|Moloco|ad|global
+ad-0046|bidmachine.io|BidMachine|ad|global
+ad-0047|smaato.net|Smaato|ad|global
+ad-0048|tradplusad.com|TradPlus|ad|asia
+ad-0049|anythinktech.com|TopOn|ad|asia
+ad-0050|toponad.com|TopOn|ad|asia
+ad-0051|startappservice.com|Start.io|ad|global
+ad-0052|startappexchange.com|Start.io|ad|global
+ad-0053|start.io|Start.io|ad|global
+ad-0054|bigo.sg|Bigo Ads|ad|asia
+ad-0055|bigoads.com|Bigo Ads|ad|asia
+ad-0056|kidoz.net|Kidoz|ad|global
+ad-0057|ogury.co|Ogury|ad|global
+ad-0058|ogury.com|Ogury|ad|global
+ad-0059|presage.io|Ogury|ad|global
+ad-0060|verve.com|Verve|ad|global
+ad-0061|pubnative.net|Verve|ad|global
+ad-0062|ads.mopub.com|MoPub|ad|global
+ad-0063|ad.admitad.com|Admitad|ad|global
+ad-0064|an.yandex.ru|Yandex Ads|ad|global
+ad-0065|ads.yandex.ru|Yandex Ads|ad|global
+ad-0066|ads.yahoo.com|Yahoo Ads|ad|global
+ad-0067|adserver.yahoo.com|Yahoo Ads|ad|global
+an-0011|analytics.yahoo.com|Yahoo Analytics|analytics|global
+ad-0068|advertising.com|Yahoo Ads|ad|global
+ad-0069|amazon-adsystem.com|Amazon Ads|ad|global
+ad-0070|aan.amazon.com|Amazon Ads|ad|global
+an-0012|device-metrics-us.amazon.com|Amazon Telemetry|analytics|global
+an-0013|fls-na.amazon.com|Amazon Telemetry|analytics|global
+ad-0071|ad.gdt.qq.com|Tencent Ads|ad|cn
+ad-0072|e.qq.com|Tencent Ads|ad|cn
+ad-0073|t.gdt.qq.com|Tencent Ads|ad|cn
+ad-0074|mi.gdt.qq.com|Tencent Ads|ad|cn
+ad-0075|v.gdt.qq.com|Tencent Ads|ad|cn
+ad-0076|adsmind.ugdtimg.com|Tencent Ads|ad|cn
+ad-0077|pgdt.ugdtimg.com|Tencent Ads|ad|cn
+an-0014|beacon.qq.com|Tencent Telemetry|analytics|cn
+an-0015|tpstelemetry.tencent.com|Tencent Telemetry|analytics|cn
+ad-0078|open.e.kuaishou.com|Kuaishou Ads|ad|cn
+ad-0079|adukwai.com|Kuaishou Ads|ad|cn
+ad-0080|mobads.baidu.com|Baidu Ads|ad|cn
+ad-0081|cpro.baidu.com|Baidu Ads|ad|cn
+ad-0082|pos.baidu.com|Baidu Ads|ad|cn
+an-0016|hm.baidu.com|Baidu Analytics|analytics|cn
+ad-0083|als.baidu.com|Baidu Ads|ad|cn
+ad-0084|ad.toutiao.com|ByteDance Ads|ad|cn
+an-0017|log.snssdk.com|ByteDance Telemetry|analytics|cn
+an-0018|mon.snssdk.com|ByteDance Telemetry|analytics|cn
+an-0019|adashx.m.taobao.com|Alibaba Telemetry|analytics|cn
+an-0020|h-adashx.ut.taobao.com|Alibaba Telemetry|analytics|cn
+an-0021|umeng.com|Umeng Analytics|analytics|cn
+an-0022|umengcloud.com|Umeng Analytics|analytics|cn
+ad-0085|ad.sigmob.cn|Sigmob|ad|cn
+ad-0086|dc.sigmob.cn|Sigmob|ad|cn
+ad-0087|ad.beizi.biz|BeiZi Ads|ad|cn
+ad-0088|api-htp.beizi.biz|BeiZi Ads|ad|cn
+ad-0089|pubmatic.com|PubMatic|ad|global
+ad-0090|openx.net|OpenX|ad|global
+ad-0091|criteo.com|Criteo|ad|global
+ad-0092|criteo.net|Criteo|ad|global
+ad-0093|taboola.com|Taboola|ad|global
+ad-0094|outbrain.com|Outbrain|ad|global
+ad-0095|outbrainimg.com|Outbrain|ad|global
+ad-0096|adnxs.com|Xandr / AppNexus|ad|global
+ad-0097|rubiconproject.com|Magnite / Rubicon|ad|global
+ad-0098|casalemedia.com|Index Exchange|ad|global
+ad-0099|indexww.com|Index Exchange|ad|global
+ad-0100|3lift.com|TripleLift|ad|global
+ad-0101|triplelift.com|TripleLift|ad|global
+ad-0102|sharethrough.com|Sharethrough|ad|global
+ad-0103|smartadserver.com|Equativ / Smart|ad|global
+ad-0104|teads.tv|Teads|ad|global
+ad-0105|spotxchange.com|Magnite / SpotX|ad|global
+ad-0106|springserve.com|SpringServe|ad|global
+ad-0107|media.net|Media.net|ad|global
+ad-0108|revcontent.com|Revcontent|ad|global
+ad-0109|mgid.com|MGID|ad|global
+ad-0110|propellerads.com|PropellerAds|ad|global
+ad-0111|popads.net|PopAds|ad|global
+ad-0112|popcash.net|PopCash|ad|global
+ad-0113|exoclick.com|ExoClick|ad|global
+ad-0114|juicyads.com|JuicyAds|ad|global
+ad-0115|trafficjunky.net|TrafficJunky|ad|global
+ad-0116|adsterra.com|Adsterra|ad|global
+ad-0117|onetag-sys.com|OneTag|ad|global
+ad-0118|gumgum.com|GumGum|ad|global
+ad-0119|kargo.com|Kargo|ad|global
+ad-0120|yieldmo.com|Yieldmo|ad|global
+ad-0121|sovrn.com|Sovrn|ad|global
+ad-0122|lijit.com|Sovrn|ad|global
+ad-0123|sonobi.com|Sonobi|ad|global
+ad-0124|contextweb.com|PulsePoint|ad|global
+ad-0125|rhythmone.com|RhythmOne|ad|global
+ad-0126|undertone.com|Undertone|ad|global
+ad-0127|adform.net|Adform|ad|global
+ad-0128|flashtalking.com|Flashtalking|ad|global
+ad-0129|sizmek.com|Sizmek|ad|global
+ad-0130|serving-sys.com|Sizmek|ad|global
+tr-0002|moatads.com|Oracle Moat|tracker|global
+tr-0003|doubleverify.com|DoubleVerify|tracker|global
+tr-0004|adsafeprotected.com|IAS|tracker|global
+tr-0005|scorecardresearch.com|Comscore|tracker|global
+tr-0006|quantserve.com|Quantcast|tracker|global
+tr-0007|quantcount.com|Quantcast|tracker|global
+an-0023|omtrdc.net|Adobe Analytics|analytics|global
+tr-0008|demdex.net|Adobe Audience|tracker|global
+tr-0009|everesttech.net|Adobe Ads|tracker|global
+tr-0010|krxd.net|Salesforce Krux|tracker|global
+tr-0011|bluekai.com|Oracle BlueKai|tracker|global
+tr-0012|exelator.com|Nielsen|tracker|global
+tr-0013|rlcdn.com|LiveRamp|tracker|global
+tr-0014|tapad.com|Tapad|tracker|global
+tr-0015|crwdcntrl.net|Lotame|tracker|global
+tr-0016|lotame.com|Lotame|tracker|global
+tr-0017|agkn.com|Neustar|tracker|global
+tr-0018|eyeota.net|Eyeota|tracker|global
+ad-0131|bidswitch.net|BidSwitch|ad|global
+ad-0132|adroll.com|AdRoll|ad|global
+ad-0133|adsrvr.org|The Trade Desk|ad|global
+ad-0134|mathtag.com|MediaMath|ad|global
+ad-0135|turn.com|Amobee / Turn|ad|global
+ad-0136|adition.com|Adition|ad|global
+ad-0137|zemanta.com|Outbrain / Zemanta|ad|global
+ad-0138|nativo.com|Nativo|ad|global
+ad-0139|mediavine.com|Mediavine|ad|global
+ad-0140|adthrive.com|Raptive / AdThrive|ad|global
+ad-0141|ezoic.net|Ezoic|ad|global
+ad-0142|freestar.com|Freestar|ad|global
+ad-0143|nitropay.com|NitroPay|ad|global
+ad-0144|ads-twitter.com|X / Twitter Ads|ad|global
+ad-0145|ads-api.twitter.com|X / Twitter Ads|ad|global
+an-0024|analytics.twitter.com|X / Twitter Analytics|analytics|global
+ad-0146|ads.linkedin.com|LinkedIn Ads|ad|global
+tr-0019|bat.bing.com|Microsoft Ads|tracker|global
+ad-0147|ads.msn.com|Microsoft Ads|ad|global
+ad-0148|ads.reddit.com|Reddit Ads|ad|global
+an-0025|events.reddit.com|Reddit Telemetry|analytics|global
+ad-0149|ads.tiktok.com|TikTok Ads|ad|global
+an-0026|analytics.tiktok.com|TikTok Analytics|analytics|global
+tr-0020|business-api.tiktok.com|TikTok Ads|tracker|global
+an-0027|mon.byteoversea.com|ByteDance Telemetry|analytics|global
+an-0028|log.byteoversea.com|ByteDance Telemetry|analytics|global
+an-0029|log-va.tiktokv.com|TikTok Telemetry|analytics|global
+an-0030|mon-va.tiktokv.com|TikTok Telemetry|analytics|global
+an-0031|mcs-va.tiktokv.com|TikTok Telemetry|analytics|global
+ad-0150|ads.pinterest.com|Pinterest Ads|ad|global
+tr-0021|ct.pinterest.com|Pinterest Tracker|tracker|global
+an-0032|log.pinterest.com|Pinterest Analytics|analytics|global
+tr-0022|trk.pinterest.com|Pinterest Tracker|tracker|global
+tr-0023|tr.snapchat.com|Snapchat Tracker|tracker|global
+ad-0151|adsapi.snapchat.com|Snapchat Ads|ad|global
+an-0033|app-analytics-v2.snapchat.com|Snapchat Analytics|analytics|global
+tr-0024|sc-static.net|Snapchat Tracker|tracker|global
+ad-0152|ads.spotify.com|Spotify Ads|ad|global
+tr-0025|adeventtracker.spotify.com|Spotify Ads|tracker|global
+tr-0026|pixel.spotify.com|Spotify Tracker|tracker|global
+an-0034|log2.spotify.com|Spotify Telemetry|analytics|global
+ad-0153|ad.line.me|LINE Ads|ad|tw
+ad-0154|ads.line.me|LINE Ads|ad|tw
+ad-0155|lan.line.me|LINE Ads|ad|tw
+an-0035|analytics.line.me|LINE Analytics|analytics|tw
+ad-0156|ad.line-scdn.net|LINE Ads|ad|tw
+an-0036|nelo2-col.linecorp.com|LINE Telemetry|analytics|asia
+ad-0157|tenmax.io|TenMax|ad|tw
+ad-0158|scupio.com|Scupio|ad|tw
+ad-0159|bridgewell.com|Bridgewell|ad|tw
+ad-0160|dable.io|Dable|ad|asia
+ad-0161|popin.cc|popIn|ad|asia
+ad-0162|onead.com.tw|OneAD|ad|tw
+ad-0163|ad-specs.guoshipartners.com|OneAD|ad|tw
+ad-0164|doublemax.net|ClickForce|ad|tw
+ad-0165|clickforce.com.tw|ClickForce|ad|tw
+ad-0166|cdn.holmesmind.com|ClickForce|ad|tw
+ad-0167|sitemaji.com|SiteMaji|ad|tw
+ad-0168|appier.net|Appier|ad|tw
+ad-0169|ad.ettoday.net|ETtoday Ads|ad|tw
+ad-0170|ad2.aplus.tw|Aplus Ads|ad|tw
+ad-0171|ad.gamer.com.tw|Bahamut Ads|ad|tw
+ad-0172|ad2.gamer.com.tw|Bahamut Ads|ad|tw
+ad-0173|ad.udn.com|UDN Ads|ad|tw
+ad-0174|ad.ltn.com.tw|LTN Ads|ad|tw
+an-0037|pv.ltn.com.tw|LTN Analytics|analytics|tw
+ad-0175|ad.chinatimes.com|ChinaTimes Ads|ad|tw
+ad-0176|ad.setn.com|SETN Ads|ad|tw
+ad-0177|ad.tvbs.com.tw|TVBS Ads|ad|tw
+ad-0178|ad.nownews.com|NOWnews Ads|ad|tw
+ad-0179|ad.mobile01.com|Mobile01 Ads|ad|tw
+ad-0180|ads.dcard.tw|Dcard Ads|ad|tw
+ad-0181|ad.pixnet.net|PIXNET Ads|ad|tw
+an-0038|s.pixanalytics.com|PIXNET Analytics|analytics|tw
+ad-0182|ad.momoshop.com.tw|Momo Ads|ad|tw
+ad-0183|ad.591.com.tw|591 Ads|ad|tw
+ad-0184|ad.104.com.tw|104 Ads|ad|tw
+ad-0185|ad.storm.mg|Storm Media Ads|ad|tw
+ad-0186|ad.cw.com.tw|CW Ads|ad|tw
+ad-0187|ad.businessweekly.com.tw|BusinessWeekly Ads|ad|tw
+ad-0188|ad.kakaocdn.net|Kakao Ads|ad|kr
+ad-0189|ad.daum.net|Kakao / Daum Ads|ad|kr
+an-0039|track.tiara.kakao.com|Kakao Analytics|analytics|kr
+an-0040|stat.tiara.kakao.com|Kakao Analytics|analytics|kr
+ad-0190|ad.naver.com|Naver Ads|ad|kr
+ad-0191|siape.veta.naver.com|Naver Ads|ad|kr
+an-0041|wcs.naver.net|Naver Analytics|analytics|kr
+ad-0192|ad.yahoo.co.jp|Yahoo JP Ads|ad|jp
+ad-0193|yads.c.yimg.jp|Yahoo JP Ads|ad|jp
+ad-0194|yads.yahoo.co.jp|Yahoo JP Ads|ad|jp
+ad-0195|ad.nend.net|Nend|ad|jp
+ad-0196|sp.gmossp-sp.jp|GMO SSP|ad|jp
+ad-0197|ads.smartnews.com|SmartNews Ads|ad|jp
+ad-0198|ad.pixiv.net|Pixiv Ads|ad|jp
+an-0042|imp.pixiv.net|Pixiv Analytics|analytics|jp
+an-0043|analytics.pixiv.net|Pixiv Analytics|analytics|jp
+tr-0027|im-apps.net|Intimate Merger|tracker|jp
+ad-0199|adingo.jp|Fluct / Adingo|ad|jp
+ad-0200|fluct.jp|Fluct / Adingo|ad|jp
+ad-0201|microad.jp|MicroAd|ad|jp
+ad-0202|microad.net|MicroAd|ad|jp
+ad-0203|i-mobile.co.jp|i-mobile|ad|jp
+ad-0204|geniee.jp|Geniee|ad|jp
+ad-0205|gsspcln.jp|Geniee|ad|jp
+ad-0206|ladsp.com|Logicad|ad|jp
+ad-0207|ad-stir.com|AdStir|ad|jp
+ad-0208|socdm.com|Supership|ad|jp
+tr-0028|app.adjust.com|Adjust|tracker|global
+tr-0029|app.adjust.net.in|Adjust|tracker|global
+tr-0030|app.appsflyer.com|AppsFlyer|tracker|global
+tr-0031|launches.appsflyer.com|AppsFlyer|tracker|global
+tr-0032|events.appsflyer.com|AppsFlyer|tracker|global
+tr-0033|inapps.appsflyer.com|AppsFlyer|tracker|global
+tr-0034|conversions.appsflyer.com|AppsFlyer|tracker|global
+tr-0035|core.airbridge.io|Airbridge|tracker|asia
+tr-0036|sdk.airbridge.io|Airbridge|tracker|asia
+an-0044|api.amplitude.com|Amplitude|analytics|global
+an-0045|api2.amplitude.com|Amplitude|analytics|global
+an-0046|api.mixpanel.com|Mixpanel|analytics|global
+an-0047|api-js.mixpanel.com|Mixpanel|analytics|global
+an-0048|cdn.mxpnl.com|Mixpanel|analytics|global
+an-0049|api.segment.io|Segment|analytics|global
+an-0050|cdn.segment.com|Segment|analytics|global
+an-0051|browser-intake-datadoghq.com|Datadog RUM|analytics|global
+an-0052|data.flurry.com|Flurry|analytics|global
+tr-0037|kochava.com|Kochava|tracker|global
+tr-0038|singular.net|Singular|tracker|global
+tr-0039|tenjin.io|Tenjin|tracker|global
+an-0053|clarity.ms|Microsoft Clarity|analytics|global
+an-0054|hotjar.com|Hotjar|analytics|global
+an-0055|fullstory.com|FullStory|analytics|global
+an-0056|bam.nr-data.net|New Relic|analytics|global
+an-0057|js-agent.newrelic.com|New Relic|analytics|global
+an-0058|stats.wp.com|WordPress Stats|analytics|global
+tr-0040|pixel.wp.com|WordPress Stats|tracker|global
+an-0059|telemetry.microsoft.com|Microsoft Telemetry|analytics|global
+an-0060|vortex.data.microsoft.com|Microsoft Telemetry|analytics|global
+an-0061|events.data.microsoft.com|Microsoft Telemetry|analytics|global
+an-0062|mobile.pipe.aria.microsoft.com|Microsoft Telemetry|analytics|global
+an-0063|browser.events.data.msn.com|Microsoft Telemetry|analytics|global
+an-0064|telemetry.mozilla.org|Mozilla Telemetry|analytics|global
+ad-0209|ads.mozilla.org|Mozilla Ads|ad|global
+an-0065|chartbeat.com|Chartbeat|analytics|global
+an-0066|chartbeat.net|Chartbeat|analytics|global
+an-0067|heapanalytics.com|Heap Analytics|analytics|global
+an-0068|bugsnag.com|Bugsnag|analytics|global
+an-0069|in.appcenter.ms|App Center|analytics|global
+tr-0041|sdk.iad-01.braze.com|Braze|tracker|global
+tr-0042|sdk.iad-03.braze.com|Braze|tracker|global
+tr-0043|api.clevertap.com|CleverTap|tracker|global
+sy-0001|ad.xiaomi.com|Xiaomi / HyperOS|system_ad|cn
+sy-0002|ad1.xiaomi.com|Xiaomi / HyperOS|system_ad|cn
+sy-0003|ad.intl.xiaomi.com|Xiaomi / HyperOS|system_ad|global
+sy-0004|ad.mi.com|Xiaomi / HyperOS|system_ad|cn
+sy-0005|tracking.miui.com|Xiaomi / HyperOS|system_ad|cn
+sy-0006|tracking.intl.miui.com|Xiaomi / HyperOS|system_ad|global
+sy-0007|adv.sec.miui.com|Xiaomi / HyperOS|system_ad|cn
+sy-0008|data.mistat.xiaomi.com|Xiaomi / HyperOS|system_ad|cn
+sy-0009|data.mistat.intl.xiaomi.com|Xiaomi / HyperOS|system_ad|global
+sy-0010|sa.api.intl.miui.com|Xiaomi / HyperOS|system_ad|global
+sy-0011|a.stat.xiaomi.com|Xiaomi / HyperOS|system_ad|cn
+sy-0012|abtest.mistat.xiaomi.com|Xiaomi / HyperOS|system_ad|cn
+sy-0013|abtest.mistat.intl.xiaomi.com|Xiaomi / HyperOS|system_ad|global
+sy-0014|ads.heytapmobi.com|OPPO / ColorOS|system_ad|cn
+sy-0015|adx.ads.oppomobile.com|OPPO / ColorOS|system_ad|cn
+sy-0016|ck.ads.oppomobile.com|OPPO / ColorOS|system_ad|cn
+sy-0017|data.ads.oppomobile.com|OPPO / ColorOS|system_ad|cn
+sy-0018|adsfs.oppomobile.com|OPPO / ColorOS|system_ad|cn
+sy-0019|adreq.vivo.com.cn|vivo / OriginOS|system_ad|cn
+sy-0020|adlog.vivo.com.cn|vivo / OriginOS|system_ad|cn
+sy-0021|samsungads.com|Samsung Ads|system_ad|global
+sy-0022|smetrics.samsung.com|Samsung Telemetry|system_ad|global
+sy-0023|ad.samsungadhub.com|Samsung Ads|system_ad|global
+sy-0024|metrics.data.hicloud.com|Huawei Telemetry|system_ad|cn
+sy-0025|adx-drcn.op.dbankcloud.cn|Huawei Ads|system_ad|cn

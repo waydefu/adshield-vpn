@@ -1,0 +1,11 @@
+{
+  "formatVersion": 1,
+  "version": "2026.12.04-w1",
+  "ruleCount": 346,
+  "added": 72,
+  "removed": 15,
+  "sizeBytes": 16512,
+  "sha256": "8efd5331d71f2032912f9cca9d4c3d9a3a33e7972edf88e2f83bf1287450a3b5",
+  "url": "https://raw.githubusercontent.com/waydefu/adshield-vpn/main/rules/rules.txt",
+  "notes": "Curated structured rules with provider/category/region tags; removed 15 redundant subdomains."
+}
