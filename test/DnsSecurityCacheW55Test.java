@@ -1,5 +1,6 @@
 import com.waydefu.adshield.DnsCache;
 import com.waydefu.adshield.DnsPacket;
+import com.waydefu.adshield.DnsResolutionCoordinator;
 import com.waydefu.adshield.UpstreamDnsResolver;
 
 import java.io.BufferedInputStream;
@@ -18,6 +19,9 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.util.Arrays;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -488,12 +492,187 @@ public final class DnsSecurityCacheW55Test {
                         "DoH rejects untrusted TLS cert under platform default truststore");
                 assertTrue(udpCalls.get() == 0, "DoH never falls back to plaintext UDP");
             }
+            try (ServerSocket handshake = new ServerSocket(0, 5, InetAddress.getLoopbackAddress());
+                 SSLServerSocket exchange = (SSLServerSocket) ssf.createServerSocket(0, 5, InetAddress.getLoopbackAddress())) {
+                testDotCancellation(handshake, trustingFactory, query, goodResp, true);
+                testDotCancellation(exchange, trustingFactory, query, goodResp, false);
+            }
+            measureTransport(ssf, trustingFactory, false);
+            measureTransport(ssf, trustingFactory, true);
         } finally {
             //noinspection ResultOfMethodCallIgnored
             ksFile.delete();
             //noinspection ResultOfMethodCallIgnored
             tmpDir.delete();
         }
+    }
+
+    private static Thread start(Runnable task) {
+        Thread thread = new Thread(task);
+        thread.setDaemon(true);
+        thread.start();
+        return thread;
+    }
+
+    private static void testDotCancellation(ServerSocket server, SSLSocketFactory trust, byte[] query,
+                                            byte[] reply, boolean handshake) throws Exception {
+        AtomicInteger udp = new AtomicInteger();
+        AtomicInteger tcp = new AtomicInteger();
+        UpstreamDnsResolver resolver = new UpstreamDnsResolver(allowAllProtector(udp, tcp), trust);
+        DnsResolutionCoordinator coordinator = new DnsResolutionCoordinator(new DnsCache(), () -> false,
+                domain -> null, domain -> false, request -> null, resolver::closeConnections,
+                System::currentTimeMillis, 4400);
+        String ip = server.getInetAddress().getHostAddress();
+        int port = server.getLocalPort();
+        CountDownLatch ioBlocked = new CountDownLatch(1);
+        server.setSoTimeout(5000);
+        FutureTask<Void> peer = new FutureTask<>(() -> {
+            try (Socket s = server.accept()) {
+                s.setSoTimeout(5000);
+                DataInputStream in = new DataInputStream(s.getInputStream());
+                if (handshake) {
+                    assertTrue(in.read() == 22, "client sent a TLS handshake record");
+                } else {
+                    assertTrue(Arrays.equals(readDotQuery(in), query), "peer reached the response-read boundary");
+                }
+                ioBlocked.countDown();
+                while (in.read() != -1) { /* Drain the handshake record before TCP EOF. */ }
+            }
+            if (!handshake) {
+                try (Socket s = server.accept()) {
+                    s.setSoTimeout(5000);
+                    DataInputStream in = new DataInputStream(s.getInputStream());
+                    for (int i = 0; i < 2; i++) {
+                        assertTrue(Arrays.equals(readDotQuery(in), query), "fresh or reused DoT framing");
+                        sendDotReply(s, reply);
+                    }
+                }
+            }
+            return null;
+        });
+        start(peer);
+        FutureTask<byte[]> first = new FutureTask<>(() -> resolver.queryDot(ip, port, "dns.localtest", query));
+        start(first);
+        assertTrue(ioBlocked.await(5, TimeUnit.SECONDS), "DoT is blocked in actual socket I/O");
+        FutureTask<byte[]> queued = new FutureTask<>(() -> resolver.queryDot(ip, port, "dns.localtest", query));
+        Thread waiter = start(queued);
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(1);
+        while (waiter.getState() != Thread.State.BLOCKED && System.nanoTime() < deadline) Thread.sleep(1);
+        assertTrue(waiter.getState() == Thread.State.BLOCKED, "second exchange is queued behind framing lock");
+        FutureTask<Void> invalidate = new FutureTask<>(() -> {
+            if (handshake) coordinator.closeSession();
+            else coordinator.invalidate(true);
+            return null;
+        });
+        start(invalidate);
+        invalidate.get(1, TimeUnit.SECONDS);
+        assertTrue(first.get(1, TimeUnit.SECONDS) == null && queued.get(1, TimeUnit.SECONDS) == null,
+                "both old DoT exchanges cancelled before timeout");
+        assertTrue(tcp.get() == 1 && udp.get() == 0, "cancellation never retries stale work or downgrades");
+        if (!handshake) {
+            assertTrue(Arrays.equals(resolver.queryDot(ip, port, "dns.localtest", query), reply), "new generation succeeds");
+            assertTrue(Arrays.equals(resolver.queryDot(ip, port, "dns.localtest", query), reply), "new connection is reusable");
+            assertTrue(tcp.get() == 2, "only one fresh connection");
+        }
+        resolver.closeConnections();
+        peer.get(5, TimeUnit.SECONDS);
+    }
+
+    private static byte[] readDotQuery(DataInputStream in) throws Exception {
+        byte[] message = new byte[in.readUnsignedShort()];
+        in.readFully(message);
+        return message;
+    }
+
+    private static void sendDotReply(Socket socket, byte[] reply) throws Exception {
+        DataOutputStream out = new DataOutputStream(socket.getOutputStream());
+        out.writeShort(reply.length);
+        out.write(reply);
+        out.flush();
+    }
+
+    private static void measureTransport(SSLServerSocketFactory factory, SSLSocketFactory trust,
+                                         boolean doh) throws Exception {
+        final int size = 24;
+        byte[][] queries = new byte[size][];
+        byte[][] responses = new byte[size][];
+        for (int i = 0; i < size; i++) {
+            String domain = "corpus-" + i + ".example.com";
+            queries[i] = buildQuery(0x0100 + i, domain, 1, 0x01, 0x00, false, false, 0, null, 0);
+            responses[i] = buildAResponse(0x0100 + i, domain, 1, 120, 0, true, 0);
+        }
+        AtomicInteger handshakes = new AtomicInteger();
+        try (SSLServerSocket server = (SSLServerSocket) factory.createServerSocket(0, 5, InetAddress.getLoopbackAddress())) {
+            server.setSoTimeout(5000);
+            FutureTask<Void> peer = new FutureTask<>(() -> {
+                for (int i = 0; i < (doh ? size : 1); i++) {
+                    try (javax.net.ssl.SSLSocket socket = (javax.net.ssl.SSLSocket) server.accept()) {
+                        socket.setSoTimeout(5000);
+                        socket.setTcpNoDelay(true);
+                        socket.startHandshake();
+                        handshakes.incrementAndGet();
+                        if (doh) {
+                            drainHttpRequest(socket.getInputStream());
+                            OutputStream out = socket.getOutputStream();
+                            out.write(("HTTP/1.1 200 OK\r\nContent-Type: application/dns-message\r\n"
+                                    + "Content-Length: " + responses[i].length + "\r\nConnection: close\r\n\r\n")
+                                    .getBytes(StandardCharsets.US_ASCII));
+                            out.write(responses[i]);
+                            out.flush();
+                        } else {
+                            DataInputStream in = new DataInputStream(socket.getInputStream());
+                            for (int n = 0; n < size; n++) {
+                                assertTrue(Arrays.equals(readDotQuery(in), queries[n]), "same DoT corpus");
+                                sendDotReply(socket, responses[n]);
+                            }
+                        }
+                    }
+                }
+                return null;
+            });
+            start(peer);
+            int port = server.getLocalPort();
+            String ip = server.getInetAddress().getHostAddress();
+            UpstreamDnsResolver resolver = new UpstreamDnsResolver(null, trust);
+            DnsResolutionCoordinator coordinator = new DnsResolutionCoordinator(new DnsCache(), () -> false,
+                    domain -> null, domain -> false, request -> doh
+                            ? resolver.queryDoh(ip, port, "/dns-query", "dns.localtest", request)
+                            : resolver.queryDot(ip, port, "dns.localtest", request), resolver::closeConnections,
+                    System::currentTimeMillis, 4400);
+            try {
+                for (boolean warm : new boolean[]{false, true}) {
+                    long[] nanos = new long[size];
+                    int before = handshakes.get();
+                    for (int i = 0; i < size; i++) {
+                        String key = DnsPacket.extractQueryCacheKey(queries[i]);
+                        long start = System.nanoTime();
+                        DnsResolutionCoordinator.Decision result = warm
+                                ? coordinator.tryFastPath(queries[i], null, key)
+                                : coordinator.resolveUpstream(queries[i], null, key);
+                        nanos[i] = System.nanoTime() - start;
+                        assertTrue(result != null && result.cacheHit == warm
+                                && DnsPacket.validateResponseMatchesQuery(queries[i], result.dnsResponse),
+                                "expected valid cold lookup or warm cache hit");
+                    }
+                    if (!warm) {
+                        resolver.closeConnections();
+                        peer.get(5, TimeUnit.SECONDS);
+                    }
+                    int tls = handshakes.get() - before;
+                    assertTrue(tls == (warm ? 0 : doh ? size : 1), "expected TLS handshake count");
+                    Arrays.sort(nanos);
+                    System.out.printf(java.util.Locale.ROOT, "DOH_DOT_LOOPBACK %s %s n=%d tls=%d p50=%.3fms p95=%.3fms p99=%.3fms%n",
+                            doh ? "DoH" : "DoT", warm ? "warm" : "cold", size, tls,
+                            percentileMs(nanos, 0.50), percentileMs(nanos, 0.95), percentileMs(nanos, 0.99));
+                }
+            } finally {
+                resolver.closeConnections();
+            }
+        }
+    }
+
+    private static double percentileMs(long[] samples, double percentile) {
+        return samples[(int) Math.ceil(samples.length * percentile) - 1] / 1_000_000.0;
     }
 
     private static void drainHttpRequest(InputStream rawIn) throws Exception {

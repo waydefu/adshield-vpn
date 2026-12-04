@@ -87,9 +87,15 @@ public final class UpstreamDnsResolver {
 
     private final SocketProtector protector;
     private final SSLSocketFactory tlsSocketFactoryOverride;
-    private final Object dotLock = new Object();
+    private final Object dotIoLock = new Object();
+    private final Object dotStateLock = new Object();
+    private volatile long dotGeneration;
+    // The raw socket is registered before connect and remains available throughout TLS I/O.
+    private Socket dotTransport;
+    // Only the serialized query changes these fields.
     private SSLSocket reusableDotSocket;
     private String reusableDotKey;
+    private long reusableDotGeneration;
 
     public UpstreamDnsResolver(SocketProtector protector) {
         this(protector, null);
@@ -152,13 +158,22 @@ public final class UpstreamDnsResolver {
      * Encrypted modes strictly fail closed (return null) and NEVER fall back to plaintext DNS.
      */
     public byte[] resolve(Mode mode, String customDotSpec, byte[] dnsQuery) {
+        return resolve(mode, customDotSpec, dnsQuery, dotGeneration);
+    }
+
+    long getDotGeneration() {
+        return dotGeneration;
+    }
+
+    byte[] resolve(Mode mode, String customDotSpec, byte[] dnsQuery, long generation) {
+        if (!isCurrent(generation)) return null;
         if (dnsQuery == null || dnsQuery.length < 12) return null;
         Mode effective = (mode != null) ? mode : Mode.PLAIN;
         switch (effective) {
             case DOT_CLOUDFLARE:
-                return queryDot("1.1.1.1", 853, "cloudflare-dns.com", dnsQuery);
+                return queryDot("1.1.1.1", 853, "cloudflare-dns.com", dnsQuery, generation);
             case DOT_GOOGLE:
-                return queryDot("8.8.8.8", 853, "dns.google", dnsQuery);
+                return queryDot("8.8.8.8", 853, "dns.google", dnsQuery, generation);
             case DOH_CLOUDFLARE:
                 return queryDoh("1.1.1.1", 443, "/dns-query", "cloudflare-dns.com", dnsQuery);
             case DOH_GOOGLE:
@@ -166,7 +181,7 @@ public final class UpstreamDnsResolver {
             case CUSTOM_DOT:
                 CustomDotTarget target = parseCustomDotSpec(customDotSpec);
                 if (target == null) return null;
-                return queryDot(target.ip, target.port, target.tlsHostname, dnsQuery);
+                return queryDot(target.ip, target.port, target.tlsHostname, dnsQuery, generation);
             case PLAIN:
             default:
                 return queryPlainWithTcpFallback(dnsQuery);
@@ -174,36 +189,74 @@ public final class UpstreamDnsResolver {
     }
 
     public void closeConnections() {
-        synchronized (dotLock) {
-            closeReusableDotLocked();
+        cancelDot(false);
+    }
+
+    void shutdown() {
+        cancelDot(true);
+    }
+
+    private boolean isCurrent(long generation) {
+        return generation >= 0 && generation == dotGeneration;
+    }
+
+    private void cancelDot(boolean shutdown) {
+        Socket raw;
+        synchronized (dotStateLock) {
+            if (dotGeneration < 0) return;
+            dotGeneration = shutdown ? -1 : dotGeneration + 1;
+            raw = dotTransport;
+            dotTransport = null;
+        }
+        // Close the TCP transport directly. TLS close can wait for the active TLS operation.
+        closeSocket(raw);
+    }
+
+    private boolean closeDotTransport(long generation) {
+        Socket raw;
+        synchronized (dotStateLock) {
+            if (!isCurrent(generation)) return false;
+            raw = dotTransport;
+            dotTransport = null;
+        }
+        closeSocket(raw);
+        return true;
+    }
+
+    private static void closeSocket(Socket socket) {
+        if (socket == null) return;
+        try {
+            socket.close();
+        } catch (IOException ignored) {
         }
     }
 
-    private void closeReusableDotLocked() {
-        if (reusableDotSocket != null) {
-            try {
-                reusableDotSocket.close();
-            } catch (IOException ignored) {
-            }
-            reusableDotSocket = null;
-            reusableDotKey = null;
-        }
-    }
-
-    /**
-     * Queries DNS-over-TLS (RFC 7858) with strict platform certificate + HTTPS hostname verification.
-     * Publicly callable for JVM TLS negative tests.
-     */
+    /** Queries DoT with one serialized exchange at a time and at most one reconnect. */
     public byte[] queryDot(String ip, int port, String tlsHostname, byte[] dnsQuery) {
+        return queryDot(ip, port, tlsHostname, dnsQuery, dotGeneration);
+    }
+
+    private byte[] queryDot(String ip, int port, String tlsHostname, byte[] dnsQuery, long generation) {
+        if (dnsQuery == null || dnsQuery.length < 12 || dnsQuery.length > MAX_DNS_RESP_BYTES) return null;
         String key = ip + ":" + port + "#" + tlsHostname;
-        synchronized (dotLock) {
-            // Try reusable connection first, then reconnect once on stale socket
-            for (int attempt = 0; attempt < 2; attempt++) {
+        synchronized (dotIoLock) {
+            for (int attempt = 0; attempt < 2 && isCurrent(generation); attempt++) {
                 try {
-                    if (reusableDotSocket == null || reusableDotSocket.isClosed() || !key.equals(reusableDotKey)) {
-                        closeReusableDotLocked();
-                        reusableDotSocket = openVerifiedTlsSocket(ip, port, tlsHostname);
+                    if (reusableDotSocket == null || !key.equals(reusableDotKey) || reusableDotSocket.isClosed()
+                            || reusableDotGeneration != generation) {
+                        reusableDotSocket = null;
+                        if (!closeDotTransport(generation)) return null;
+                        Socket raw = new Socket();
+                        synchronized (dotStateLock) {
+                            if (!isCurrent(generation)) {
+                                closeSocket(raw);
+                                return null;
+                            }
+                            dotTransport = raw;
+                        }
+                        reusableDotSocket = openVerifiedTlsSocket(raw, ip, port, tlsHostname);
                         reusableDotKey = key;
+                        reusableDotGeneration = generation;
                     }
                     DataOutputStream out = new DataOutputStream(reusableDotSocket.getOutputStream());
                     out.writeShort(dnsQuery.length);
@@ -212,20 +265,19 @@ public final class UpstreamDnsResolver {
 
                     DataInputStream in = new DataInputStream(reusableDotSocket.getInputStream());
                     int respLen = in.readUnsignedShort();
-                    if (respLen < 12 || respLen > MAX_DNS_RESP_BYTES) {
-                        closeReusableDotLocked();
-                        return null;
+                    if (respLen >= 12 && respLen <= MAX_DNS_RESP_BYTES) {
+                        byte[] resp = new byte[respLen];
+                        in.readFully(resp);
+                        if (DnsPacket.validateResponseMatchesQuery(dnsQuery, resp)) {
+                            return isCurrent(generation) ? resp : null;
+                        }
                     }
-                    byte[] resp = new byte[respLen];
-                    in.readFully(resp);
-                    if (!DnsPacket.validateResponseMatchesQuery(dnsQuery, resp)) {
-                        closeReusableDotLocked();
-                        return null;
-                    }
-                    return resp;
+                    closeDotTransport(generation);
+                    reusableDotSocket = null;
+                    return null;
                 } catch (IOException e) {
-                    closeReusableDotLocked();
-                    // Never retry on TLS handshake / certificate errors or protect() failure (fail closed immediately)
+                    closeDotTransport(generation);
+                    reusableDotSocket = null;
                     if (e instanceof javax.net.ssl.SSLException || "protectTcp failed".equals(e.getMessage())) {
                         return null;
                     }
@@ -235,8 +287,7 @@ public final class UpstreamDnsResolver {
         }
     }
 
-    private SSLSocket openVerifiedTlsSocket(String ip, int port, String tlsHostname) throws IOException {
-        Socket raw = new Socket();
+    private SSLSocket openVerifiedTlsSocket(Socket raw, String ip, int port, String tlsHostname) throws IOException {
         boolean ok = false;
         try {
             if (protector != null && !protector.protectTcp(raw)) {
@@ -260,10 +311,7 @@ public final class UpstreamDnsResolver {
             return ssl;
         } finally {
             if (!ok) {
-                try {
-                    raw.close();
-                } catch (IOException ignored) {
-                }
+                closeSocket(raw);
             }
         }
     }
@@ -276,7 +324,8 @@ public final class UpstreamDnsResolver {
      */
     public byte[] queryDoh(String ip, int port, String path, String expectedHostname, byte[] dnsQuery) {
         if (dnsQuery == null || dnsQuery.length < 12 || dnsQuery.length > MAX_DNS_RESP_BYTES) return null;
-        try (SSLSocket ssl = openVerifiedTlsSocket(ip, port, expectedHostname)) {
+        // shortcut: one HTTP/1.1 TLS connection per miss; revisit if paired device measurements breach the budget.
+        try (SSLSocket ssl = openVerifiedTlsSocket(new Socket(), ip, port, expectedHostname)) {
             String reqHead = "POST " + path + " HTTP/1.1\r\n"
                     + "Host: " + expectedHostname + "\r\n"
                     + "Content-Type: application/dns-message\r\n"

@@ -180,12 +180,12 @@ javac -source 11 -target 11 \
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" DnsPacketTest
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" DnsCoreW4Test
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" BlocklistTest "$ROOT_DIR/res/raw/blocklist.txt"
-java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" StatsStoreTest
+java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes:$ANDROID_JAR" StatsStoreTest
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" com.waydefu.adshield.StatsChartTest
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes:$ANDROID_JAR" com.waydefu.adshield.LegacyPreferencesTest
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" PrivacyUpstreamW5Test "$ROOT_DIR/res/raw/blocklist.txt"
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" DnsSecurityCacheW55Test
-java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" DnsRaceCompatW55Test
+java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" com.waydefu.adshield.DnsRaceCompatW55Test
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" RuleMatchBenchmark "$ROOT_DIR/res/raw/blocklist.txt"
 
 echo "[5/7] Converting bytecode to DEX with d8 (--release)..."

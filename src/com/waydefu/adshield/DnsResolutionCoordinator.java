@@ -45,7 +45,12 @@ public final class DnsResolutionCoordinator {
     private final BooleanSupplier isPausedSupplier;
     private final Function<String, BlocklistEngine.MatchResult> matcher;
     private final Predicate<String> whitelistChecker;
-    private final Function<byte[], byte[]> upstreamFn;
+    @FunctionalInterface
+    interface Upstream {
+        byte[] resolve(long epoch, byte[] query);
+    }
+
+    private final Upstream upstreamFn;
     private final Runnable closeConnectionsFn;
     private final LongSupplier clockMs;
     private final long coalesceWaitMs;
@@ -56,6 +61,19 @@ public final class DnsResolutionCoordinator {
             Function<String, BlocklistEngine.MatchResult> matcher,
             Predicate<String> whitelistChecker,
             Function<byte[], byte[]> upstreamFn,
+            Runnable closeConnectionsFn,
+            LongSupplier clockMs,
+            long coalesceWaitMs) {
+        this(dnsCache, isPausedSupplier, matcher, whitelistChecker, (ignored, query) -> upstreamFn.apply(query),
+                closeConnectionsFn, clockMs, coalesceWaitMs);
+    }
+
+    DnsResolutionCoordinator(
+            DnsCache dnsCache,
+            BooleanSupplier isPausedSupplier,
+            Function<String, BlocklistEngine.MatchResult> matcher,
+            Predicate<String> whitelistChecker,
+            Upstream upstreamFn,
             Runnable closeConnectionsFn,
             LongSupplier clockMs,
             long coalesceWaitMs) {
@@ -156,7 +174,7 @@ public final class DnsResolutionCoordinator {
         }
 
         String coalesceKey = (cacheKey != null) ? (startEpoch + "|" + cacheKey) : null;
-        byte[] upstreamResp = resolveWithCoalescing(dnsQuery, coalesceKey);
+        byte[] upstreamResp = resolveWithCoalescing(startEpoch, dnsQuery, coalesceKey);
         if (upstreamResp == null || upstreamResp.length < 12) {
             return new Decision(
                     DnsPacket.buildServFailResponse(dnsQuery),
@@ -251,9 +269,9 @@ public final class DnsResolutionCoordinator {
         return true;
     }
 
-    private byte[] resolveWithCoalescing(byte[] dnsQuery, String coalesceKey) {
+    private byte[] resolveWithCoalescing(long startEpoch, byte[] dnsQuery, String coalesceKey) {
         if (coalesceKey == null || inFlight.size() >= MAX_INFLIGHT_COALESCE) {
-            return upstreamFn.apply(dnsQuery);
+            return upstreamFn.resolve(startEpoch, dnsQuery);
         }
         CompletableFuture<byte[]> newFuture = new CompletableFuture<>();
         CompletableFuture<byte[]> existing = inFlight.putIfAbsent(coalesceKey, newFuture);
@@ -266,7 +284,7 @@ public final class DnsResolutionCoordinator {
         }
         byte[] resp = null;
         try {
-            resp = upstreamFn.apply(dnsQuery);
+            resp = upstreamFn.resolve(startEpoch, dnsQuery);
             return resp;
         } finally {
             newFuture.complete(resp);
