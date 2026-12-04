@@ -1,0 +1,42 @@
+# AdShield Statistics Model & Accounting Contract
+
+Applies from W0 ([#4](https://github.com/waydefu/adshield-vpn/issues/4)) through W2/W3 ([#6](https://github.com/waydefu/adshield-vpn/issues/6), [#7](https://github.com/waydefu/adshield-vpn/issues/7)).
+
+## 1. Mutually Exclusive Outcomes
+
+Every DNS query handled by `AdShieldVpnService` resolves to **exactly one** outcome (`VpnStateStore.Outcome`):
+
+| Outcome | Meaning | Included in Ratio Denominator? |
+| :--- | :--- | :--- |
+| `BLOCKED` | Matched active blocklist (not whitelisted, not paused) and NXDOMAIN packet was successfully written to TUN | Yes (numerator + denominator) |
+| `ALLOWED` | Not blocked while active, upstream response received, and response packet was successfully written to TUN | Yes (denominator only) |
+| `FAILED` | Upstream timeout/error OR TUN write failure | **No** (tracked and displayed separately) |
+| `PAUSED` | Forwarded and delivered while user-initiated 60s pause is active | **No** (tracked and displayed separately) |
+
+## 2. Granularity: Raw Packets vs 1.5s Burst-Deduplicated Events
+
+Android's resolver (`netd`/Bionic) frequently emits `A`, `AAAA`, and `HTTPS` (type 65) packets concurrently for a single hostname lookup.
+
+- **Raw packet counters** (`rawBlocked`, `rawAllowed`, `rawFailed`, `rawPaused`): incremented on every handled DNS packet.
+- **Deduplicated lookup events** (`blocked`, `allowed`, `failed`, `paused`): **UI primary metric**. Collapses identical `(outcome, domain)` occurrences within `BURST_DEDUP_WINDOW_MS = 1500 ms` (bounded LRU dedup map, max 64 keys).
+- **Cache hit dimension** (`cacheHits`): orthogonal attribute tracked alongside an outcome; a cached response is **never** double-counted as an extra query.
+
+## 3. Block Ratio Formula & Copy Discipline
+
+$$\text{DNS Block Ratio} = \begin{cases} 0\% & \text{if } \text{blocked} + \text{allowed} = 0 \\ \frac{\text{blocked}}{\text{blocked} + \text{allowed}} \times 100\% & \text{otherwise} \end{cases}$$
+
+- Display rule: `< 10%` shows 1 decimal place (e.g. `2.5%`); `>= 10%` shows rounded integer (e.g. `25%`).
+- **Copy redline**: Always label as **DNS 攔截 / DNS 放行 / DNS 攔截比例** — never "真實廣告攔截成功率" or "廣告展示攔截數", because DNS resolution does not map 1:1 to rendered ad impressions.
+
+## 4. Attribution Semantics (W1–W3)
+
+- **Source** means the matched rule's **domain / rule ID / ad network provider / primary category** — **never** the calling Android app UID/package and never an in-app ad placement.
+- Unmapped or user-custom blacklisted domains are labeled `Unknown` (never guessed).
+- Regional tags on rules are rule metadata annotations, never IP geolocation.
+
+## 5. Accounting & Concurrency Invariants
+
+1. `rawTotal = rawBlocked + rawAllowed + rawFailed + rawPaused >= dedupTotal = blocked + allowed + failed + paused`.
+2. `recentQueries.size() <= min(150, dedupTotal)`.
+3. In W2/W3 breakdowns: `sum(providerCounts including Unknown) == blocked` and `sum(categoryCounts including Unknown) == blocked` under the same selected window/granularity.
+4. All counters, dedup state, and the recent ring buffer mutate atomically under a single `stateLock`; `getSnapshot()` returns a consistent point-in-time `StatsSnapshot`, and `clearLogs()` resets all fields atomically.

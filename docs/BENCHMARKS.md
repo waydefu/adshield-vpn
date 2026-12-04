@@ -1,0 +1,62 @@
+# AdShield Baselines, Benchmarks & Device Test Matrix
+
+## 1. Measurement Definitions
+
+| Metric | Unit & Tool | Exact Command / Method |
+| :--- | :--- | :--- |
+| Signed APK size | Exact bytes + KiB (`1024 B`) & KB (`1000 B`) | `stat -c%s build/adshield-release.apk` after `./build.sh` (zipaligned + v2/v3 signed) |
+| Rule match latency | Microseconds (`us`) P50 / P95 / P99 | `java -cp build/test_classes:build/classes RuleMatchBenchmark res/raw/blocklist.txt` (20k warmup + 100k mixed lookups) |
+| Memory (PSS) | MB (`TOTAL PSS` KiB ÷ 1024) | `adb -P 5038 -s <SERIAL> shell dumpsys meminfo com.waydefu.adshield \| grep "TOTAL PSS"` |
+| Idle avg CPU | `%` of **1 CPU core** (`delta_ticks / (clk_tck * wall_s) * 100`) and `%` of **total 8-core capacity** (÷ 8), both reported | Sample `/proc/<pid>/stat` fields 14+15 (`utime+stime`) at `t=0` and `t=300s` with screen off |
+| 24h extra idle battery | Percentage points (`pp`) | Paired 24h idle drain on POCO F8 Ultra (VPN ON vs VPN OFF, same Wi-Fi/airplane/radio conditions, repeated & uncertainty recorded) |
+| 72h stability | Hours without crash/ANR/TUN drop | Check `dumpsys activity services com.waydefu.adshield` `createTime`, `tun0` presence, and zero `AndroidRuntime` crashes |
+
+## 2. Recorded Baselines
+
+### v1.0.2 Baseline (Commit `a448605`, 2026-12-04)
+
+| Metric | Value | Environment / Status |
+| :--- | :--- | :--- |
+| Signed APK size | **45,779 bytes** (`44.71 KiB` / `45.78 KB`) | ARM64 Ubuntu PRoot, OpenJDK 21, `android-34`, `d8 36.0.0` — **PASS** (`<= 100 KiB`) |
+| Rule count | **289** unique domains | `res/raw/blocklist.txt` |
+| Rule match P50 / P95 / P99 | `NOT RUN` on exact `a448605` (harness added in W0; see W0 row below on identical matcher) | — |
+| F8 Ultra PSS / Idle CPU / 24h Battery / 72h Stability | **NOT VERIFIED** (APK installed on F8 Ultra `25102PCBEG` Android 16 API 36, VPN inactive during W0 baseline capture) | Deferred to live device verification / W6 |
+
+### W0 Verification Snapshot (2026-12-04, `w0/governance-stats-benchmarks`)
+
+| Metric | Value | Status |
+| :--- | :--- | :--- |
+| Signed APK size | **45,779 bytes** (`44.71 KiB` / `45.78 KB`) | **PASS** (`+0 bytes` vs v1.0.2) |
+| Rule match latency (`n=100,000`, 289 rules) | **P50 = 0.26 µs**, **P95 = 0.78 µs**, **P99 = 2.50 µs** (`0.0025 ms`), max = 179.48 µs | **PASS** (`<= 1.0 ms`) |
+| Unit tests | `DnsPacketTest`, `BlocklistTest` (289 rules), `StatsStoreTest` (incl. 6-thread concurrency) | **PASS** |
+| F8 Ultra live PSS / Idle CPU / 24h / 72h | **NOT VERIFIED** (requires user `adb install` of W0 build + active VPN measurement) | **NOT VERIFIED** |
+
+## 3. W0 Rule Inventory (Handoff to W1 #5)
+
+Existing `res/raw/blocklist.txt` contains **289** unique valid domains across 6 sections:
+
+| Section | Count | Planned Primary Category (W1) |
+| :--- | ---: | :--- |
+| Google AdMob / DoubleClick / GAM / AdSense / Firebase Telemetry | 26 | `ad` / `analytics` |
+| Mobile Ad Networks & Mediation | 60 | `ad` |
+| Major Web Ad Exchanges & Popups | 93 | `ad` / `tracker` |
+| Taiwan / Japan / Korea / Asia Ad Networks | 55 | `ad` |
+| Attribution, Analytics & Telemetry Trackers | 37 | `tracker` / `analytics` |
+| Xiaomi / HyperOS System Ads | 18 | `system_ad` |
+
+**15 redundant subdomain rules** (already covered by a parent domain suffix in the same file, queued for cleanup in W1 rather than modifying rules in W0):
+`ssl.google-analytics.com`, `www.google-analytics.com`, `adx.ads.heytapmobi.com`, `px.ads.linkedin.com`, `ad.bridgewell.com`, `bc.ad.daum.net`, `display.ad.daum.net`, `rum.browser-intake-datadoghq.com`, `logs.browser-intake-datadoghq.com`, `incoming.telemetry.mozilla.org`, `api.ad.xiaomi.com`, `sdkconfig.ad.xiaomi.com`, `sdkconfig.ad.intl.xiaomi.com`, `globalapi.ad.xiaomi.com`, `new.api.ad.xiaomi.com`.
+
+## 4. Android 8–16 Compatibility Test Matrix
+
+| API Level | Android Version | Key Behaviors to Verify | Status |
+| :--- | :--- | :--- | :--- |
+| API 26–28 | Android 8.0–9 | `startForegroundService`, notification channel, `VpnService.Builder` | NOT VERIFIED |
+| API 29–30 | Android 10–11 | `Tile.setSubtitle`, Private DNS detection, scoped packages | NOT VERIFIED |
+| API 31–33 | Android 12–13 | FGS launch restrictions, `POST_NOTIFICATIONS` runtime permission | NOT VERIFIED |
+| API 34 | Android 14 | `FOREGROUND_SERVICE_SPECIAL_USE`, `PendingIntent` QS tile collapse | NOT VERIFIED |
+| API 35–36 | Android 15–16 | Edge-to-edge insets (`fitsSystemWindows`), F8 Ultra HyperOS background keep-alive | Partial (v1.0.0 DNS test PASS; W0+ NOT VERIFIED) |
+
+## 5. Device Evidence Storage
+
+F8 Ultra real-device logs and paired measurements will be stored under `docs/evidence/` (never committing private user DNS histories, tokens, or pairing codes).

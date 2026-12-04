@@ -1,0 +1,46 @@
+# AdShield Architecture Contract (v2.0 Roadmap)
+
+Canonical source: GitHub Issue [#3](https://github.com/waydefu/adshield-vpn/issues/3).
+
+## Product Identity
+
+AdShield is an ultra-lightweight, low-battery, rootless Android local DNS ad & privacy blocker.
+
+## Immutable Redlines
+
+1. **Stack & Build**:
+   - Pure Java + Android Platform SDK only (`minSdk=26`, `targetSdk=34`).
+   - **Zero** third-party runtime dependencies or libraries.
+   - Preserve the Gradle-free shell build (`./build.sh`: `aapt2` → `javac` → JVM tests → `d8` → `zipalign` → `apksigner`).
+   - **No** Rust, C, C++, or JNI.
+   - **No** external charting libraries, SQLite/Room/ORM databases, or heavy UI frameworks; charts use native Android `Canvas` / `View`.
+2. **Networking & Routing**:
+   - Strictly **DNS-only split routing**: route ONLY virtual DNS endpoints (`10.111.222.2/32` and `fd00:1:fd00:1:fd00:1:fd00:2/128`) into the TUN interface.
+   - **Zero** non-DNS traffic capture; never add `0.0.0.0/0` or `::/0`.
+   - **No** full-traffic VPN, HTTPS MITM, or user CA certificate installation.
+3. **Rules & Privacy**:
+   - Curated domain rules (1,000–2,000 entries as a reference ceiling, not a quantity KPI); no mega-subscription lists.
+   - **Manual-only** rule update check, user-confirmed download, atomic hot-swap, and rollback. **Zero** background rule updates or periodic polling.
+   - **Zero** telemetry, analytics SDKs, or automatic upload of user DNS logs.
+4. **Bounded Resources**:
+   - Every cache, thread pool, queue, ring buffer, and persisted summary must have an explicit upper bound.
+
+## Preserved Existing Capabilities
+
+- System-wide DNS filtering + single-app targeting (`addAllowedApplication` / `addDisallowedApplication`).
+- Quick Settings Tile (`AdShieldTileService`) synced with service state.
+- Temporary 60-second pause with countdown and automatic resume.
+- Persistent user whitelist (highest priority) and custom blacklist.
+- Private DNS conflict detection (`Settings.Global` `private_dns_mode=hostname`).
+
+## Provisional Resource Targets (Verified per PR / Device Gate)
+
+| Metric | Target | Definition |
+| :--- | :--- | :--- |
+| Signed APK size | `<= 100 KiB` (`102,400 bytes`) | Aligned, v2/v3 signed release APK (`stat -c%s`) |
+| Memory (PSS) | `<= 25 MB` | `dumpsys meminfo com.waydefu.adshield` TOTAL PSS |
+| Idle avg CPU | `<= 0.1%` | `/proc/<pid>/stat` CPU delta over idle window (see [BENCHMARKS.md](BENCHMARKS.md)) |
+| Rule match P99 | `<= 1.0 ms` | 100,000 mixed lookups (`RuleMatchBenchmark`) |
+| 24h idle extra battery | `<= 0.5` percentage points | Paired on/off test on POCO F8 Ultra |
+| Stability | `>= 72 hours` | Continuous active VPN without crash/disconnect |
+| Non-DNS capture / BG updates / 3P runtime deps | `0` | Static + runtime verification |

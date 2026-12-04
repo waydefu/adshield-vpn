@@ -69,16 +69,18 @@ public final class AdShieldVpnService extends VpnService {
             this.executor = Executors.newFixedThreadPool(8);
         }
 
-        void writePacket(byte[] packet) {
-            if (!alive.get()) return;
+        boolean writePacket(byte[] packet) {
+            if (!alive.get()) return false;
             synchronized (writeLock) {
-                if (!alive.get()) return;
+                if (!alive.get()) return false;
                 try {
                     out.write(packet);
+                    return true;
                 } catch (IOException e) {
                     if (alive.get()) {
                         Log.w(TAG, "TUN write failed: " + e.getMessage());
                     }
+                    return false;
                 }
             }
         }
@@ -220,6 +222,12 @@ public final class AdShieldVpnService extends VpnService {
             updateNotification();
             return;
         }
+        if (VpnService.prepare(this) != null) {
+            Log.w(TAG, "VPN permission not granted; stopping service cleanly");
+            stopVpn();
+            stopSelf();
+            return;
+        }
 
         Builder builder = new Builder();
         builder.setSession("AdShield DNS");
@@ -318,8 +326,8 @@ public final class AdShieldVpnService extends VpnService {
         if (domain != null && !paused && BlocklistEngine.getInstance().shouldBlock(domain)) {
             byte[] nx = DnsPacket.buildNxDomainResponse(req.dnsPayload);
             byte[] respPkt = DnsPacket.buildUdpResponsePacket(req, nx, nx.length);
-            session.writePacket(respPkt);
-            store.recordQuery(domain, true);
+            boolean wrote = session.writePacket(respPkt);
+            store.recordQuery(domain, wrote ? VpnStateStore.Outcome.BLOCKED : VpnStateStore.Outcome.FAILED);
             return;
         }
 
@@ -329,16 +337,20 @@ public final class AdShieldVpnService extends VpnService {
             session.executor.execute(() -> {
                 if (!session.alive.get()) return;
                 byte[] upstreamResp = forwardToUpstream(req.dnsPayload);
+                boolean delivered = false;
                 if (upstreamResp != null && upstreamResp.length >= 12) {
                     byte[] respPkt = DnsPacket.buildUdpResponsePacket(req, upstreamResp, upstreamResp.length);
                     if (respPkt.length > VPN_MTU) {
                         byte[] tc = DnsPacket.buildTruncatedResponse(req.dnsPayload);
                         respPkt = DnsPacket.buildUdpResponsePacket(req, tc, tc.length);
                     }
-                    session.writePacket(respPkt);
+                    delivered = session.writePacket(respPkt);
                 }
                 if (domain != null) {
-                    store.recordQuery(domain, false);
+                    VpnStateStore.Outcome outcome = delivered
+                            ? (paused ? VpnStateStore.Outcome.PAUSED : VpnStateStore.Outcome.ALLOWED)
+                            : VpnStateStore.Outcome.FAILED;
+                    store.recordQuery(domain, outcome);
                 }
             });
         } catch (RuntimeException ignored) {
@@ -429,21 +441,21 @@ public final class AdShieldVpnService extends VpnService {
 
     private Notification buildNotification() {
         VpnStateStore store = VpnStateStore.getInstance();
+        VpnStateStore.StatsSnapshot snap = store.getSnapshot();
         BlocklistEngine engine = BlocklistEngine.getInstance();
         boolean paused = store.isPaused();
         boolean singleApp = engine.isSingleAppMode();
-        long blocked = store.getBlockedCount();
-        long allowed = store.getAllowedCount();
-        String rate = VpnStateStore.formatBlockRate(blocked, allowed);
+        String rate = VpnStateStore.formatBlockRate(snap.blocked, snap.allowed);
 
         String title;
         String text;
         if (paused) {
             title = "AdShield 暫停放行中（剩餘 " + store.getPauseRemainingSeconds() + " 秒）";
-            text = "廣告暫時放行，倒數結束後自動恢復攔截";
+            text = "DNS 查詢暫時放行，倒數結束後自動恢復過濾";
         } else {
-            title = singleApp ? "AdShield 保護中 · " + engine.getTargetPackage() : "AdShield 全機廣告攔截中";
-            text = "已攔截 " + blocked + " 次廣告（攔截率 " + rate + "）· 低耗電 DNS 過濾";
+            title = singleApp ? "AdShield DNS 過濾中 · " + engine.getTargetPackage() : "AdShield 全機 DNS 過濾中";
+            String failedPart = (snap.failed > 0) ? (" · 失敗 " + snap.failed) : "";
+            text = "DNS 攔截 " + snap.blocked + " 次（比例 " + rate + "）" + failedPart + " · 低耗電過濾";
         }
 
         Intent openIntent = new Intent(this, MainActivity.class);

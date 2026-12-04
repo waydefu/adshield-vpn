@@ -66,6 +66,15 @@ jobs:
       - name: Build, run unit tests, and verify signed APK
         run: ./build.sh
 
+      - name: Check signed APK size budget (<= 100 KiB)
+        run: |
+          SIZE=$(stat -c%s build/adshield-release.apk)
+          echo "Signed APK size: ${SIZE} bytes"
+          if (( SIZE > 102400 )); then
+            echo "ERROR: APK size ${SIZE} exceeds 102400 bytes (100 KiB) budget." >&2
+            exit 1
+          fi
+
       - name: Upload CI APK artifact
         uses: actions/upload-artifact@v4
         with:
