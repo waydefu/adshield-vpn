@@ -1,8 +1,11 @@
 package com.waydefu.adshield;
 
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 
+import java.io.File;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
@@ -10,19 +13,17 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TimeZone;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Thread-safe in-process state store shared between AdShieldVpnService, MainActivity, and TileService.
- * Maintains atomic counters and recent logs under a single lock so recordQuery/getSnapshot/clearLogs never race.
+ * Coordinates atomic live counters, recent ring buffer, and bounded local historical summaries (StatsHistoryStore).
  */
 public final class VpnStateStore {
 
-    /**
-     * Mutually exclusive DNS lookup outcomes per docs/STATS_MODEL.md.
-     */
     public enum Outcome {
         BLOCKED,
         ALLOWED,
@@ -35,12 +36,31 @@ public final class VpnStateStore {
         public final String domain;
         public final Outcome outcome;
         public final boolean cacheHit;
+        public final String ruleId;
+        public final String matchedDomain;
+        public final String provider;
+        public final String category;
+        public final String region;
 
-        public QueryEntry(long timestampMs, String domain, Outcome outcome, boolean cacheHit) {
+        public QueryEntry(
+                long timestampMs,
+                String domain,
+                Outcome outcome,
+                boolean cacheHit,
+                String ruleId,
+                String matchedDomain,
+                String provider,
+                String category,
+                String region) {
             this.timestampMs = timestampMs;
             this.domain = domain;
             this.outcome = outcome;
             this.cacheHit = cacheHit;
+            this.ruleId = ruleId;
+            this.matchedDomain = matchedDomain;
+            this.provider = provider;
+            this.category = category;
+            this.region = region;
         }
 
         public boolean isBlocked() {
@@ -48,9 +68,6 @@ public final class VpnStateStore {
         }
     }
 
-    /**
-     * Point-in-time consistent snapshot of counters and recent events.
-     */
     public static final class StatsSnapshot {
         public final long blocked;
         public final long allowed;
@@ -102,6 +119,9 @@ public final class VpnStateStore {
     public static final int MAX_LOG_ENTRIES = 150;
     public static final long BURST_DEDUP_WINDOW_MS = 1500L;
     private static final int MAX_DEDUP_KEYS = 64;
+    private static final int FLUSH_BATCH_THRESHOLD = 20;
+    private static final String PREFS_STATS = "adshield_stats_prefs";
+    private static final String KEY_LOGGING_ENABLED = "logging_enabled";
 
     private static final class Holder {
         static final VpnStateStore INSTANCE = new VpnStateStore();
@@ -112,9 +132,20 @@ public final class VpnStateStore {
 
     private final AtomicBoolean running = new AtomicBoolean(false);
     private final AtomicLong pausedUntilMs = new AtomicLong(0L);
+    private final AtomicBoolean loggingEnabled = new AtomicBoolean(true);
 
-    // All counter fields and collections below are guarded strictly by stateLock.
     private final Object stateLock = new Object();
+    private final StatsHistoryStore historyStore = new StatsHistoryStore();
+    private final java.util.concurrent.ExecutorService flushExecutor =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "AdShield-StatsFlush");
+                t.setDaemon(true);
+                return t;
+            });
+    private final AtomicBoolean flushScheduled = new AtomicBoolean(false);
+    private boolean storageInitialized = false;
+    private int pendingWritesSinceFlush = 0;
+
     private long blockedCount = 0L;
     private long allowedCount = 0L;
     private long failedCount = 0L;
@@ -148,6 +179,40 @@ public final class VpnStateStore {
         } catch (Throwable ignored) {
             return null;
         }
+    }
+
+    public void ensureStorageInitialized(Context context) {
+        if (context == null) return;
+        Context appCtx = context.getApplicationContext();
+        synchronized (stateLock) {
+            if (storageInitialized) return;
+            SharedPreferences prefs = appCtx.getSharedPreferences(PREFS_STATS, Context.MODE_PRIVATE);
+            loggingEnabled.set(prefs.getBoolean(KEY_LOGGING_ENABLED, true));
+            historyStore.attachStorageDir(appCtx.getFilesDir());
+            storageInitialized = true;
+        }
+    }
+
+    // For JVM tests without Android Context
+    public void attachStorageDirForTest(File dir) {
+        synchronized (stateLock) {
+            historyStore.attachStorageDir(dir);
+            storageInitialized = true;
+        }
+    }
+
+    public boolean isLoggingEnabled() {
+        return loggingEnabled.get();
+    }
+
+    public void setLoggingEnabled(Context context, boolean enabled) {
+        loggingEnabled.set(enabled);
+        if (context != null) {
+            SharedPreferences prefs = context.getApplicationContext()
+                    .getSharedPreferences(PREFS_STATS, Context.MODE_PRIVATE);
+            prefs.edit().putBoolean(KEY_LOGGING_ENABLED, enabled).apply();
+        }
+        notifyNow();
     }
 
     public void addListener(Listener listener) {
@@ -197,10 +262,6 @@ public final class VpnStateStore {
         return (rem + 999L) / 1000L;
     }
 
-    /**
-     * Computes DNS block ratio = blocked / (blocked + allowed).
-     * Failed and paused outcomes are excluded from denominator. Zero denominator returns "0%".
-     */
     public static String formatBlockRate(long blocked, long allowed) {
         long total = blocked + allowed;
         if (total <= 0L || blocked <= 0L) {
@@ -214,23 +275,39 @@ public final class VpnStateStore {
     }
 
     public void recordQuery(String domain, Outcome outcome) {
-        recordQuery(domain, outcome, false, System.currentTimeMillis());
+        recordQuery(domain, outcome, null, false, System.currentTimeMillis(), TimeZone.getDefault());
     }
 
-    public void recordQuery(String domain, Outcome outcome, boolean cacheHit) {
-        recordQuery(domain, outcome, cacheHit, System.currentTimeMillis());
+    public void recordQuery(String domain, Outcome outcome, boolean cacheHit, long nowMs) {
+        recordQuery(domain, outcome, null, cacheHit, nowMs, TimeZone.getDefault());
+    }
+
+    public void recordQuery(String domain, Outcome outcome, BlocklistEngine.MatchResult match, boolean cacheHit) {
+        recordQuery(domain, outcome, match, cacheHit, System.currentTimeMillis(), TimeZone.getDefault());
     }
 
     /**
-     * Records a DNS lookup atomically with both raw and 1.5s burst-deduplicated counters.
-     * Cache hit is tracked as an orthogonal dimension and never double-counts total queries.
+     * Records a DNS lookup atomically with raw & 1.5s burst-dedup counters plus bounded historical summaries.
      */
-    public void recordQuery(String domain, Outcome outcome, boolean cacheHit, long nowMs) {
-        if (outcome == null) return;
+    public void recordQuery(
+            String domain,
+            Outcome outcome,
+            BlocklistEngine.MatchResult match,
+            boolean cacheHit,
+            long nowMs,
+            TimeZone tz) {
+        if (outcome == null || !loggingEnabled.get()) return;
         String safeDomain = (domain != null && !domain.isEmpty()) ? domain : "(unknown)";
         String dedupKey = outcome.ordinal() + ":" + safeDomain;
-        boolean recordedDedupEvent = false;
+        TimeZone effectiveTz = (tz != null) ? tz : TimeZone.getDefault();
 
+        String ruleId = (match != null && match.blocked) ? match.ruleId : "";
+        String matchedDom = (match != null && match.blocked) ? match.matchedDomain : "";
+        String provider = (match != null && match.blocked) ? match.provider : "";
+        String category = (match != null && match.blocked) ? match.category : "";
+        String region = (match != null && match.blocked) ? match.region : "";
+
+        boolean recordedDedupEvent = false;
         synchronized (stateLock) {
             switch (outcome) {
                 case BLOCKED: rawBlockedCount++; break;
@@ -241,6 +318,7 @@ public final class VpnStateStore {
             if (cacheHit) {
                 cacheHitCount++;
             }
+            historyStore.recordRaw(nowMs, outcome, cacheHit, effectiveTz);
 
             Long prev = recentBurstMap.get(dedupKey);
             if (prev == null || (nowMs - prev) >= BURST_DEDUP_WINDOW_MS || nowMs < prev) {
@@ -251,11 +329,18 @@ public final class VpnStateStore {
                     case FAILED:  failedCount++;  break;
                     case PAUSED:  pausedCount++;  break;
                 }
-                recentQueries.addFirst(new QueryEntry(nowMs, safeDomain, outcome, cacheHit));
+                recentQueries.addFirst(new QueryEntry(
+                        nowMs, safeDomain, outcome, cacheHit, ruleId, matchedDom, provider, category, region));
                 while (recentQueries.size() > MAX_LOG_ENTRIES) {
                     recentQueries.removeLast();
                 }
+                historyStore.recordDedupEvent(nowMs, outcome, safeDomain, ruleId, provider, category, effectiveTz);
                 recordedDedupEvent = true;
+                pendingWritesSinceFlush++;
+                if (pendingWritesSinceFlush >= FLUSH_BATCH_THRESHOLD) {
+                    pendingWritesSinceFlush = 0;
+                    scheduleAsyncFlush();
+                }
             }
         }
 
@@ -280,6 +365,35 @@ public final class VpnStateStore {
         }
     }
 
+    public StatsHistoryStore.WindowSummary getWindowSummary(StatsHistoryStore.Range range) {
+        return getWindowSummary(range, System.currentTimeMillis(), TimeZone.getDefault());
+    }
+
+    public StatsHistoryStore.WindowSummary getWindowSummary(
+            StatsHistoryStore.Range range, long nowMs, TimeZone tz) {
+        synchronized (stateLock) {
+            return historyStore.buildSummary(range, nowMs, tz != null ? tz : TimeZone.getDefault());
+        }
+    }
+
+    private void scheduleAsyncFlush() {
+        if (flushScheduled.compareAndSet(false, true)) {
+            flushExecutor.execute(() -> {
+                flushScheduled.set(false);
+                flushHistoryNow();
+            });
+        }
+    }
+
+    public void flushHistoryNow() {
+        synchronized (stateLock) {
+            if (historyStore.isDirty()) {
+                historyStore.saveToDisk();
+                pendingWritesSinceFlush = 0;
+            }
+        }
+    }
+
     public void clearLogs() {
         synchronized (stateLock) {
             recentQueries.clear();
@@ -293,6 +407,8 @@ public final class VpnStateStore {
             rawFailedCount = 0L;
             rawPausedCount = 0L;
             cacheHitCount = 0L;
+            pendingWritesSinceFlush = 0;
+            historyStore.clear();
         }
         notifyNow();
     }

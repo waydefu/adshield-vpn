@@ -41,6 +41,15 @@
 | Unit tests | `DnsPacketTest`, `BlocklistTest` (346 rules + W1 update/rollback/corruption), `StatsStoreTest` | **PASS** |
 | F8 Ultra live update / PSS | **NOT VERIFIED** (pending device install) | **NOT VERIFIED** |
 
+### W2 Verification Snapshot (2026-12-04, `w2/stats-core-history`)
+
+| Metric | Value | Status |
+| :--- | :--- | :--- |
+| Signed APK size | **66,259 bytes** (`64.71 KiB` / `66.26 KB`) | **PASS** (`+8,192 bytes` vs W1, `<= 100 KiB`) |
+| Rule match latency (`n=100,000`, 346 rules) | **P50 = 0.21 µs**, **P95 = 1.09 µs**, **P99 = 2.60 µs** (`0.0026 ms`) | **PASS** (`<= 1.0 ms`) |
+| Unit tests | `DnsPacketTest`, `BlocklistTest`, `StatsStoreTest` (reconciliation, 30d retention, Other overflow, atomic reload, corruption, rule-swap immutability, concurrency) | **PASS** |
+| F8 Ultra live persistence / PSS | **NOT VERIFIED** (pending device install) | **NOT VERIFIED** |
+
 ## 3. W0 Rule Inventory (Handoff to W1 #5)
 
 Existing `res/raw/blocklist.txt` contains **289** unique valid domains across 6 sections:

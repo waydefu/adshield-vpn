@@ -95,6 +95,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         BlocklistEngine.getInstance().ensureInitialized(this);
+        VpnStateStore.getInstance().ensureStorageInitialized(this);
         buildUi();
         requestNotificationPermissionIfNeeded();
         refreshUi();
@@ -123,6 +124,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
     @Override
     protected void onStop() {
         VpnStateStore.getInstance().removeListener(this);
+        VpnStateStore.getInstance().flushHistoryNow();
         super.onStop();
     }
 
