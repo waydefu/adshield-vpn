@@ -10,11 +10,23 @@ import android.service.quicksettings.TileService;
 /**
  * Quick Settings tile for one-tap AdShield toggling from the notification shade.
  */
-public final class AdShieldTileService extends TileService {
+public final class AdShieldTileService extends TileService implements VpnStateStore.Listener {
 
     @Override
     public void onStartListening() {
         super.onStartListening();
+        VpnStateStore.getInstance().addListener(this);
+        updateTileState();
+    }
+
+    @Override
+    public void onStopListening() {
+        VpnStateStore.getInstance().removeListener(this);
+        super.onStopListening();
+    }
+
+    @Override
+    public void onStateChanged() {
         updateTileState();
     }
 

@@ -40,6 +40,7 @@ public final class AdShieldVpnService extends VpnService {
     public static final String ACTION_RESUME = "com.waydefu.adshield.ACTION_RESUME";
     public static final String ACTION_RECONFIGURE = "com.waydefu.adshield.ACTION_RECONFIGURE";
 
+    private static final int VPN_MTU = 1500;
     private static final String VIRTUAL_IPV4 = "10.111.222.1";
     private static final String VIRTUAL_DNS_V4 = "10.111.222.2";
     private static final String VIRTUAL_IPV6 = "fd00:1:fd00:1:fd00:1:fd00:1";
@@ -51,19 +52,59 @@ public final class AdShieldVpnService extends VpnService {
     private static final String CHANNEL_ID = "adshield_vpn_channel";
     private static final int NOTIF_ID = 1001;
 
-    private final AtomicBoolean active = new AtomicBoolean(false);
-    private final Object tunWriteLock = new Object();
-    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    /**
+     * Isolated per-session resources so reconfiguring never races or leaks packets across TUN lifecycles.
+     */
+    private static final class VpnSession {
+        final AtomicBoolean alive = new AtomicBoolean(true);
+        final Object writeLock = new Object();
+        final ParcelFileDescriptor pfd;
+        final FileOutputStream out;
+        final ExecutorService executor;
+        Thread readerThread;
 
-    private volatile ParcelFileDescriptor tunInterface;
-    private volatile FileOutputStream tunOut;
-    private Thread readerThread;
-    private ExecutorService dnsExecutor;
+        VpnSession(ParcelFileDescriptor pfd) {
+            this.pfd = pfd;
+            this.out = new FileOutputStream(pfd.getFileDescriptor());
+            this.executor = Executors.newFixedThreadPool(8);
+        }
+
+        void writePacket(byte[] packet) {
+            if (!alive.get()) return;
+            synchronized (writeLock) {
+                if (!alive.get()) return;
+                try {
+                    out.write(packet);
+                } catch (IOException e) {
+                    if (alive.get()) {
+                        Log.w(TAG, "TUN write failed: " + e.getMessage());
+                    }
+                }
+            }
+        }
+
+        void close() {
+            if (!alive.compareAndSet(true, false)) {
+                return;
+            }
+            try {
+                pfd.close();
+            } catch (IOException ignored) {
+            }
+            if (readerThread != null) {
+                readerThread.interrupt();
+            }
+            executor.shutdownNow();
+        }
+    }
+
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private volatile VpnSession currentSession;
     private volatile boolean notifUpdateScheduled = false;
 
     private final Runnable notifRefreshRunnable = () -> {
         notifUpdateScheduled = false;
-        if (active.get()) {
+        if (isSessionAlive()) {
             updateNotification();
         }
     };
@@ -71,7 +112,7 @@ public final class AdShieldVpnService extends VpnService {
     private final VpnStateStore.Listener stateListener = this::scheduleNotificationUpdate;
 
     private void scheduleNotificationUpdate() {
-        if (!active.get() || notifUpdateScheduled) return;
+        if (!isSessionAlive() || notifUpdateScheduled) return;
         notifUpdateScheduled = true;
         mainHandler.postDelayed(notifRefreshRunnable, 1500L);
     }
@@ -79,7 +120,7 @@ public final class AdShieldVpnService extends VpnService {
     private final Runnable pauseExpiryTick = new Runnable() {
         @Override
         public void run() {
-            if (!active.get()) return;
+            if (!isSessionAlive()) return;
             VpnStateStore store = VpnStateStore.getInstance();
             if (store.isPaused()) {
                 updateNotification();
@@ -88,9 +129,15 @@ public final class AdShieldVpnService extends VpnService {
             } else {
                 updateNotification();
                 store.notifyNow();
+                requestTileSync();
             }
         }
     };
+
+    private boolean isSessionAlive() {
+        VpnSession s = currentSession;
+        return s != null && s.alive.get();
+    }
 
     public static void startService(Context context) {
         Intent i = new Intent(context, AdShieldVpnService.class);
@@ -112,11 +159,8 @@ public final class AdShieldVpnService extends VpnService {
         if (!VpnStateStore.getInstance().isRunning()) return;
         Intent i = new Intent(context, AdShieldVpnService.class);
         i.setAction(ACTION_RECONFIGURE);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            context.startForegroundService(i);
-        } else {
-            context.startService(i);
-        }
+        // Service is already running in foreground; plain startService avoids FGS timeout if stopping raced.
+        context.startService(i);
     }
 
     @Override
@@ -138,24 +182,26 @@ public final class AdShieldVpnService extends VpnService {
                 return START_NOT_STICKY;
 
             case ACTION_PAUSE_60S:
-                if (active.get()) {
+                if (isSessionAlive()) {
                     VpnStateStore.getInstance().pauseForMillis(60_000L);
                     mainHandler.removeCallbacks(pauseExpiryTick);
                     mainHandler.postDelayed(pauseExpiryTick, 1000);
                     updateNotification();
+                    requestTileSync();
                 }
                 return START_STICKY;
 
             case ACTION_RESUME:
-                if (active.get()) {
+                if (isSessionAlive()) {
                     VpnStateStore.getInstance().resumeNow();
                     mainHandler.removeCallbacks(pauseExpiryTick);
                     updateNotification();
+                    requestTileSync();
                 }
                 return START_STICKY;
 
             case ACTION_RECONFIGURE:
-                if (active.get()) {
+                if (isSessionAlive()) {
                     stopVpnInternal(false);
                     startVpn();
                 }
@@ -170,14 +216,14 @@ public final class AdShieldVpnService extends VpnService {
 
     private void startVpn() {
         startAsForeground();
-        if (active.get() && tunInterface != null) {
+        if (isSessionAlive()) {
             updateNotification();
             return;
         }
 
         Builder builder = new Builder();
         builder.setSession("AdShield DNS");
-        builder.setMtu(1500);
+        builder.setMtu(VPN_MTU);
         builder.setBlocking(true);
 
         // Route ONLY virtual DNS IPv4/IPv6 addresses into TUN; all normal app traffic stays direct.
@@ -229,46 +275,42 @@ public final class AdShieldVpnService extends VpnService {
             return;
         }
 
-        tunInterface = pfd;
-        tunOut = new FileOutputStream(pfd.getFileDescriptor());
-        active.set(true);
+        final VpnSession session = new VpnSession(pfd);
+        currentSession = session;
         VpnStateStore.getInstance().addListener(stateListener);
         VpnStateStore.getInstance().setRunning(true);
         requestTileSync();
 
-        dnsExecutor = Executors.newFixedThreadPool(8);
-        readerThread = new Thread(this::runTunReadLoop, "AdShield-TunReader");
-        readerThread.start();
+        session.readerThread = new Thread(() -> runTunReadLoop(session), "AdShield-TunReader");
+        session.readerThread.start();
         updateNotification();
         Log.i(TAG, "AdShield VPN started (singleApp=" + appliedSingleApp + ", target=" + targetPkg + ")");
     }
 
-    private void runTunReadLoop() {
-        ParcelFileDescriptor localPfd = tunInterface;
-        if (localPfd == null) return;
-
+    private void runTunReadLoop(final VpnSession session) {
         byte[] buffer = new byte[4096];
-        try (FileInputStream in = new FileInputStream(localPfd.getFileDescriptor())) {
-            while (active.get()) {
+        FileInputStream in = new FileInputStream(session.pfd.getFileDescriptor());
+        try {
+            while (session.alive.get()) {
                 int len = in.read(buffer);
                 if (len <= 0) {
-                    if (!active.get()) break;
+                    if (!session.alive.get()) break;
                     continue;
                 }
                 final DnsPacket.ParsedUdpPacket req = DnsPacket.parseIncomingDns(buffer, len);
                 if (req == null) {
                     continue;
                 }
-                handleDnsRequest(req);
+                handleDnsRequest(session, req);
             }
         } catch (IOException e) {
-            if (active.get()) {
+            if (session.alive.get()) {
                 Log.w(TAG, "TUN read loop ended: " + e.getMessage());
             }
         }
     }
 
-    private void handleDnsRequest(final DnsPacket.ParsedUdpPacket req) {
+    private void handleDnsRequest(final VpnSession session, final DnsPacket.ParsedUdpPacket req) {
         final String domain = req.queryDomain;
         final VpnStateStore store = VpnStateStore.getInstance();
         final boolean paused = store.isPaused();
@@ -276,24 +318,32 @@ public final class AdShieldVpnService extends VpnService {
         if (domain != null && !paused && BlocklistEngine.getInstance().shouldBlock(domain)) {
             byte[] nx = DnsPacket.buildNxDomainResponse(req.dnsPayload);
             byte[] respPkt = DnsPacket.buildUdpResponsePacket(req, nx, nx.length);
-            writeToTun(respPkt);
+            session.writePacket(respPkt);
             store.recordQuery(domain, true);
             return;
         }
 
-        ExecutorService exec = dnsExecutor;
-        if (exec == null || exec.isShutdown()) return;
+        if (!session.alive.get() || session.executor.isShutdown()) return;
 
-        exec.execute(() -> {
-            byte[] upstreamResp = forwardToUpstream(req.dnsPayload);
-            if (upstreamResp != null && upstreamResp.length >= 12) {
-                byte[] respPkt = DnsPacket.buildUdpResponsePacket(req, upstreamResp, upstreamResp.length);
-                writeToTun(respPkt);
-            }
-            if (domain != null) {
-                store.recordQuery(domain, false);
-            }
-        });
+        try {
+            session.executor.execute(() -> {
+                if (!session.alive.get()) return;
+                byte[] upstreamResp = forwardToUpstream(req.dnsPayload);
+                if (upstreamResp != null && upstreamResp.length >= 12) {
+                    byte[] respPkt = DnsPacket.buildUdpResponsePacket(req, upstreamResp, upstreamResp.length);
+                    if (respPkt.length > VPN_MTU) {
+                        byte[] tc = DnsPacket.buildTruncatedResponse(req.dnsPayload);
+                        respPkt = DnsPacket.buildUdpResponsePacket(req, tc, tc.length);
+                    }
+                    session.writePacket(respPkt);
+                }
+                if (domain != null) {
+                    store.recordQuery(domain, false);
+                }
+            });
+        } catch (RuntimeException ignored) {
+            // RejectedExecutionException if session closed concurrently
+        }
     }
 
     private byte[] forwardToUpstream(byte[] dnsQuery) {
@@ -321,47 +371,20 @@ public final class AdShieldVpnService extends VpnService {
         return null;
     }
 
-    private void writeToTun(byte[] packet) {
-        FileOutputStream out = tunOut;
-        if (out == null || !active.get()) return;
-        synchronized (tunWriteLock) {
-            try {
-                out.write(packet);
-            } catch (IOException e) {
-                if (active.get()) {
-                    Log.w(TAG, "TUN write failed: " + e.getMessage());
-                }
-            }
-        }
-    }
-
     private void stopVpn() {
         stopVpnInternal(true);
     }
 
     private void stopVpnInternal(boolean clearForeground) {
-        active.set(false);
         notifUpdateScheduled = false;
         VpnStateStore.getInstance().removeListener(stateListener);
         mainHandler.removeCallbacks(pauseExpiryTick);
         mainHandler.removeCallbacks(notifRefreshRunnable);
 
-        ParcelFileDescriptor pfd = tunInterface;
-        tunInterface = null;
-        tunOut = null;
-        if (pfd != null) {
-            try {
-                pfd.close();
-            } catch (IOException ignored) {
-            }
-        }
-        if (readerThread != null) {
-            readerThread.interrupt();
-            readerThread = null;
-        }
-        if (dnsExecutor != null) {
-            dnsExecutor.shutdownNow();
-            dnsExecutor = null;
+        VpnSession old = currentSession;
+        currentSession = null;
+        if (old != null) {
+            old.close();
         }
         if (clearForeground) {
             VpnStateStore.getInstance().setRunning(false);
@@ -397,7 +420,7 @@ public final class AdShieldVpnService extends VpnService {
     }
 
     private void updateNotification() {
-        if (!active.get()) return;
+        if (!isSessionAlive()) return;
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (nm != null) {
             nm.notify(NOTIF_ID, buildNotification());

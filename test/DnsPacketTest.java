@@ -121,6 +121,17 @@ public final class DnsPacketTest {
         byte[] resp6 = DnsPacket.buildUdpResponsePacket(parsed6, nx6, nx6.length);
         assertTrue(((resp6[46] & 0xFF) << 8 | (resp6[47] & 0xFF)) != 0, "IPv6 UDP checksum non-zero");
 
+        // 3. Reject incoming DNS response packets (QR=1) so we never loop on non-queries
+        byte[] responseAsIncoming = wrapIpv4Udp(src4, dst4, 54321, 53, nx);
+        assertTrue(DnsPacket.parseIncomingDns(responseAsIncoming, responseAsIncoming.length) == null,
+                "QR=1 packet must be ignored");
+
+        // 4. Truncated response builder (TC=1 fallback when upstream > MTU)
+        byte[] tc = DnsPacket.buildTruncatedResponse(dnsQ);
+        assertTrue((tc[0] & 0xFF) == 0xAB && (tc[1] & 0xFF) == 0xCD, "TC txId preserved");
+        assertTrue((tc[2] & 0xFF) == 0x83, "TC flags QR=1 TC=1 RD=1");
+        assertTrue((tc[3] & 0xFF) == 0x80, "TC flags RA=1 RCODE=0");
+
         System.out.println("ALL_DNS_PACKET_TESTS_PASS");
     }
 }

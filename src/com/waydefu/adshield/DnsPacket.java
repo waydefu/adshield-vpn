@@ -94,6 +94,10 @@ public final class DnsPacket {
 
         byte[] dnsPayload = new byte[payloadLen];
         System.arraycopy(packet, payloadOffset, dnsPayload, 0, payloadLen);
+        // Ignore DNS response packets (QR bit == 1); only process client queries
+        if ((dnsPayload[2] & 0x80) != 0) {
+            return null;
+        }
 
         QueryInfo qi = parseDnsQuestion(dnsPayload);
         return new ParsedUdpPacket(
@@ -140,6 +144,9 @@ public final class DnsPacket {
 
         byte[] dnsPayload = new byte[payloadLen];
         System.arraycopy(packet, payloadOffset, dnsPayload, 0, payloadLen);
+        if ((dnsPayload[2] & 0x80) != 0) {
+            return null;
+        }
 
         QueryInfo qi = parseDnsQuestion(dnsPayload);
         return new ParsedUdpPacket(
@@ -235,6 +242,31 @@ public final class DnsPacket {
         resp[9] = 0;
         resp[10] = 0;
         resp[11] = 0;
+        if (questionEnd > 12) {
+            System.arraycopy(query, 12, resp, 12, questionEnd - 12);
+        }
+        return resp;
+    }
+
+    /**
+     * Builds a truncated (TC=1) response preserving Transaction ID and Question section
+     * when an upstream UDP answer exceeds the TUN MTU.
+     */
+    public static byte[] buildTruncatedResponse(byte[] query) {
+        QueryInfo qi = parseDnsQuestion(query);
+        int questionEnd = (qi != null) ? qi.questionEndOffset : query.length;
+        if (questionEnd < 12 || questionEnd > query.length) {
+            questionEnd = Math.min(query.length, 12);
+        }
+        byte[] resp = new byte[questionEnd];
+        resp[0] = query[0];
+        resp[1] = query[1];
+        int rdBit = query[2] & 0x01;
+        // QR=1 (0x80), TC=1 (0x02), RD copied
+        resp[2] = (byte) (0x82 | rdBit);
+        resp[3] = (byte) 0x80; // RA=1, RCODE=0 (NOERROR)
+        resp[4] = 0;
+        resp[5] = (byte) (questionEnd > 12 ? 1 : 0);
         if (questionEnd > 12) {
             System.arraycopy(query, 12, resp, 12, questionEnd - 12);
         }
