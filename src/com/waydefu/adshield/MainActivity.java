@@ -551,9 +551,10 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
                 ? "僅過濾 " + targetPkg + "（點此更改套件名）"
                 : "目前為全機攔截（點此可指定單一 App 套件名）");
 
-        rulesCountSubtitle.setText("內建 " + engine.getBuiltInRuleCount()
-                + " 條規則 · 自訂黑 " + engine.getUserBlacklistCount()
-                + " · 白 " + engine.getUserWhitelistCount());
+        BlocklistEngine.RuleSnapshot snapRules = engine.getActiveSnapshot();
+        String srcLabel = BlocklistEngine.SOURCE_MANUAL_UPDATE.equals(snapRules.source) ? "手動更新" : "內建";
+        rulesCountSubtitle.setText(srcLabel + " " + snapRules.version + "（" + snapRules.size() + " 條）· 自訂黑 "
+                + engine.getUserBlacklistCount() + " · 白 " + engine.getUserWhitelistCount());
 
         // Filter Chips
         styleChip(chipAll, currentFilter == LogFilter.ALL);
@@ -703,22 +704,128 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
 
     private void showRulesManagerDialog() {
         BlocklistEngine engine = BlocklistEngine.getInstance();
-        String[] options = new String[]{
-                "新增自訂黑名單（攔截網域）",
-                "新增自訂白名單（放行網域）",
-                "檢視／移除自訂黑名單（" + engine.getUserBlacklistCount() + "）",
-                "檢視／移除自訂白名單（" + engine.getUserWhitelistCount() + "）"
-        };
+        BlocklistEngine.RuleSnapshot snap = engine.getActiveSnapshot();
+        boolean hasPrev = RuleUpdateManager.hasPreviousSnapshot(getFilesDir());
+        boolean isUpdated = BlocklistEngine.SOURCE_MANUAL_UPDATE.equals(snap.source);
+
+        List<String> opts = new ArrayList<>();
+        opts.add("手動檢查規則更新（HTTPS）");
+        opts.add("新增自訂黑名單（攔截網域）");
+        opts.add("新增自訂白名單（放行網域）");
+        opts.add("檢視／移除自訂黑名單（" + engine.getUserBlacklistCount() + "）");
+        opts.add("檢視／移除自訂白名單（" + engine.getUserWhitelistCount() + "）");
+        if (hasPrev) opts.add("回退上一版規則");
+        if (isUpdated) opts.add("恢復內建離線規則");
+
+        String[] options = opts.toArray(new String[0]);
         new AlertDialog.Builder(this)
-                .setTitle("規則管理（內建 " + engine.getBuiltInRuleCount() + " 條）")
+                .setTitle("規則管理 · " + snap.version + "（" + snap.size() + " 條）")
                 .setItems(options, (d, which) -> {
-                    if (which == 0) promptAddDomain(true);
-                    else if (which == 1) promptAddDomain(false);
-                    else if (which == 2) showRemoveRuleList(true);
-                    else if (which == 3) showRemoveRuleList(false);
+                    String picked = options[which];
+                    if (picked.startsWith("手動檢查")) startManualRuleUpdateCheck();
+                    else if (picked.startsWith("新增自訂黑名單")) promptAddDomain(true);
+                    else if (picked.startsWith("新增自訂白名單")) promptAddDomain(false);
+                    else if (picked.startsWith("檢視／移除自訂黑")) showRemoveRuleList(true);
+                    else if (picked.startsWith("檢視／移除自訂白")) showRemoveRuleList(false);
+                    else if (picked.startsWith("回退上一版")) performRollbackToPrevious();
+                    else if (picked.startsWith("恢復內建")) performResetToBuiltIn();
                 })
                 .setNegativeButton("關閉", null)
                 .show();
+    }
+
+    private void startManualRuleUpdateCheck() {
+        final RuleUpdateManager.CancelToken token = new RuleUpdateManager.CancelToken();
+        final AlertDialog loading = new AlertDialog.Builder(this)
+                .setTitle("檢查規則更新")
+                .setMessage("正在從官方 HTTPS 倉庫讀取 manifest.json…")
+                .setNegativeButton("取消", (d, w) -> token.cancel())
+                .setOnCancelListener(d -> token.cancel())
+                .show();
+
+        new Thread(() -> {
+            try {
+                RuleUpdateManager.Manifest m = RuleUpdateManager.fetchManifest(
+                        RuleUpdateManager.DEFAULT_MANIFEST_URL, token);
+                runOnUiThread(() -> {
+                    if (isFinishing()) return;
+                    loading.dismiss();
+                    showManifestConfirmDialog(m);
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    if (isFinishing()) return;
+                    loading.dismiss();
+                    String msg = token.isCancelled() ? "已取消檢查" : ("檢查失敗：" + e.getMessage());
+                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+                });
+            }
+        }, "AdShield-RuleCheck").start();
+    }
+
+    private void showManifestConfirmDialog(RuleUpdateManager.Manifest m) {
+        BlocklistEngine.RuleSnapshot cur = BlocklistEngine.getInstance().getActiveSnapshot();
+        String hashPrefix = m.sha256.length() >= 12 ? m.sha256.substring(0, 12) : m.sha256;
+        String summary = "目前版本：" + cur.version + "（" + cur.size() + " 條）\n"
+                + "最新版本：" + m.version + "（" + m.ruleCount + " 條，+" + m.added + " / -" + m.removed + "）\n"
+                + "檔案大小：" + m.sizeBytes + " bytes\n"
+                + "SHA-256 校驗：" + hashPrefix + "…\n"
+                + (m.notes.isEmpty() ? "" : ("\n說明：" + m.notes + "\n"))
+                + "\n套用過程將熱切換規則，無需中斷 VPN。";
+
+        new AlertDialog.Builder(this)
+                .setTitle("確認下載並更新規則")
+                .setMessage(summary)
+                .setPositiveButton("確認下載並套用", (d, w) -> startRuleDownload(m))
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void startRuleDownload(RuleUpdateManager.Manifest m) {
+        final RuleUpdateManager.CancelToken token = new RuleUpdateManager.CancelToken();
+        final AlertDialog progress = new AlertDialog.Builder(this)
+                .setTitle("下載並驗證規則")
+                .setMessage("正在下載 " + m.version + " 並校驗 SHA-256…")
+                .setNegativeButton("取消", (d, w) -> token.cancel())
+                .setOnCancelListener(d -> token.cancel())
+                .show();
+
+        new Thread(() -> {
+            try {
+                BlocklistEngine.RuleSnapshot snap = RuleUpdateManager.downloadAndApply(
+                        getFilesDir(), m, token);
+                runOnUiThread(() -> {
+                    if (isFinishing()) return;
+                    progress.dismiss();
+                    Toast.makeText(this, "規則已熱更新至 " + snap.version + "（" + snap.size() + " 條）", Toast.LENGTH_LONG).show();
+                    refreshUi();
+                });
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    if (isFinishing()) return;
+                    progress.dismiss();
+                    String msg = token.isCancelled() ? "已取消下載，維持原規則" : ("更新失敗（維持原規則）：" + e.getMessage());
+                    Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+                });
+            }
+        }, "AdShield-RuleDownload").start();
+    }
+
+    private void performRollbackToPrevious() {
+        try {
+            BlocklistEngine.RuleSnapshot snap = RuleUpdateManager.rollbackToPrevious(getFilesDir());
+            Toast.makeText(this, "已回退至上一版規則：" + snap.version + "（" + snap.size() + " 條）", Toast.LENGTH_LONG).show();
+            refreshUi();
+        } catch (Exception e) {
+            Toast.makeText(this, "回退失敗：" + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void performResetToBuiltIn() {
+        RuleUpdateManager.resetToBuiltIn(getFilesDir());
+        BlocklistEngine.RuleSnapshot snap = BlocklistEngine.getInstance().getActiveSnapshot();
+        Toast.makeText(this, "已恢復內建離線規則（" + snap.size() + " 條）", Toast.LENGTH_SHORT).show();
+        refreshUi();
     }
 
     private void promptAddDomain(boolean isBlacklist) {

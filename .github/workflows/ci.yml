@@ -31,25 +31,59 @@ jobs:
           fi
           echo "Repository hygiene check passed."
 
-      - name: Validate blocklist format
+      - name: Validate blocklist format, uniqueness, and manifest sync
         run: |
           python3 - <<'PY'
-          import re
+          import hashlib, json, re
           from pathlib import Path
 
-          lines = Path("res/raw/blocklist.txt").read_text(encoding="utf-8").splitlines()
-          seen = set()
+          raw_text = Path("res/raw/blocklist.txt").read_text(encoding="utf-8")
+          rules_text = Path("rules/rules.txt").read_text(encoding="utf-8")
+          if raw_text != rules_text:
+              raise SystemExit("ERROR: res/raw/blocklist.txt and rules/rules.txt are out of sync.")
+
+          seen_domains = set()
+          seen_ids = set()
+          valid_cats = {"ad", "tracker", "analytics", "system_ad"}
           domain_re = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
-          for idx, raw in enumerate(lines, 1):
-              line = raw.split("#", 1)[0].strip().lower()
+          for idx, raw in enumerate(raw_text.splitlines(), 1):
+              line = raw.split("#", 1)[0].strip()
               if not line:
                   continue
-              if not domain_re.match(line):
-                  raise SystemExit(f"Invalid domain syntax at line {idx}: {raw!r}")
-              if line in seen:
-                  raise SystemExit(f"Duplicate rule at line {idx}: {line}")
-              seen.add(line)
-          print(f"Blocklist syntax & uniqueness check passed: {len(seen)} rules")
+              parts = line.split("|")
+              if len(parts) not in (4, 5):
+                  raise SystemExit(f"Invalid structured rule at line {idx}: {raw!r}")
+              rid, dom, provider, cat = parts[0].strip(), parts[1].strip().lower(), parts[2].strip(), parts[3].strip().lower()
+              if not rid or rid in seen_ids:
+                  raise SystemExit(f"Invalid or duplicate rule ID at line {idx}: {rid!r}")
+              if not domain_re.match(dom):
+                  raise SystemExit(f"Invalid domain syntax at line {idx}: {dom!r}")
+              if not provider:
+                  raise SystemExit(f"Empty provider at line {idx}")
+              if cat not in valid_cats:
+                  raise SystemExit(f"Invalid category at line {idx}: {cat!r}")
+              if dom in seen_domains:
+                  raise SystemExit(f"Duplicate domain at line {idx}: {dom}")
+              seen_ids.add(rid)
+              seen_domains.add(dom)
+
+          for d in seen_domains:
+              cur = d
+              while "." in cur:
+                  cur = cur.split(".", 1)[1]
+                  if cur in seen_domains:
+                      raise SystemExit(f"Redundant subdomain rule: {d} (covered by {cur})")
+
+          manifest = json.loads(Path("rules/manifest.json").read_text(encoding="utf-8"))
+          actual_bytes = rules_text.encode("utf-8")
+          actual_sha = hashlib.sha256(actual_bytes).hexdigest()
+          if manifest["ruleCount"] != len(seen_domains):
+              raise SystemExit(f"manifest ruleCount mismatch: {manifest['ruleCount']} != {len(seen_domains)}")
+          if manifest["sizeBytes"] != len(actual_bytes):
+              raise SystemExit(f"manifest sizeBytes mismatch: {manifest['sizeBytes']} != {len(actual_bytes)}")
+          if manifest["sha256"] != actual_sha:
+              raise SystemExit(f"manifest sha256 mismatch: {manifest['sha256']} != {actual_sha}")
+          print(f"Blocklist + manifest check passed: {len(seen_domains)} rules, {len(actual_bytes)} bytes")
           PY
 
       - name: Ensure Android SDK platform 34 and build-tools are available
