@@ -1,15 +1,25 @@
 package com.waydefu.adshield;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.Locale;
 
 /**
- * Pure RFC 1035 DNS parser and IPv4/IPv6 UDP packet builder for DNS-only VPN routing.
+ * Pure RFC 1035 / RFC 6891 DNS parser, IPv4/IPv6 UDP packet builder, CNAME inspector,
+ * TTL rewriter, and inbound TCP-53 RST builder for DNS-only VPN routing.
  */
 public final class DnsPacket {
 
+    public static final int PROTO_TCP = 6;
     public static final int PROTO_UDP = 17;
     public static final int DNS_PORT = 53;
+    public static final int TYPE_CNAME = 5;
+    public static final int TYPE_OPT = 41;
+    public static final int MAX_NAME_JUMPS = 16;
+    public static final int MAX_CNAME_HOPS = 16;
 
     public static final class ParsedUdpPacket {
         public final int ipVersion; // 4 or 6
@@ -20,6 +30,8 @@ public final class DnsPacket {
         public final byte[] dnsPayload;
         public final String queryDomain; // lowercase, without trailing dot; null if unparseable
         public final int qType;
+        public final int qClass;
+        public final boolean rdBit;
 
         public ParsedUdpPacket(
                 int ipVersion,
@@ -29,7 +41,9 @@ public final class DnsPacket {
                 int dstPort,
                 byte[] dnsPayload,
                 String queryDomain,
-                int qType) {
+                int qType,
+                int qClass,
+                boolean rdBit) {
             this.ipVersion = ipVersion;
             this.srcIp = srcIp;
             this.dstIp = dstIp;
@@ -38,6 +52,22 @@ public final class DnsPacket {
             this.dnsPayload = dnsPayload;
             this.queryDomain = queryDomain;
             this.qType = qType;
+            this.qClass = qClass;
+            this.rdBit = rdBit;
+        }
+    }
+
+    public static final class QueryInfo {
+        public final String domain;
+        public final int qType;
+        public final int qClass;
+        public final int questionEndOffset;
+
+        public QueryInfo(String domain, int qType, int qClass, int questionEndOffset) {
+            this.domain = domain;
+            this.qType = qType;
+            this.qClass = qClass;
+            this.questionEndOffset = questionEndOffset;
         }
     }
 
@@ -65,159 +95,283 @@ public final class DnsPacket {
         if (ihl < 20 || length < ihl + 8) {
             return null;
         }
-        int proto = packet[9] & 0xFF;
-        if (proto != PROTO_UDP) {
+        if ((packet[9] & 0xFF) != PROTO_UDP) {
             return null;
         }
-        int totalLen = ((packet[2] & 0xFF) << 8) | (packet[3] & 0xFF);
+        int totalLen = u16(packet, 2);
         int effectiveLen = Math.min(length, totalLen);
         if (effectiveLen < ihl + 8) {
             return null;
         }
-
-        int srcPort = ((packet[ihl] & 0xFF) << 8) | (packet[ihl + 1] & 0xFF);
-        int dstPort = ((packet[ihl + 2] & 0xFF) << 8) | (packet[ihl + 3] & 0xFF);
+        int srcPort = u16(packet, ihl);
+        int dstPort = u16(packet, ihl + 2);
         if (dstPort != DNS_PORT) {
             return null;
         }
-        int udpLen = ((packet[ihl + 4] & 0xFF) << 8) | (packet[ihl + 5] & 0xFF);
+        int udpLen = u16(packet, ihl + 4);
         int payloadOffset = ihl + 8;
         int payloadLen = Math.min(udpLen - 8, effectiveLen - payloadOffset);
         if (payloadLen < 12) {
             return null;
         }
 
-        byte[] srcIp = new byte[4];
-        byte[] dstIp = new byte[4];
-        System.arraycopy(packet, 12, srcIp, 0, 4);
-        System.arraycopy(packet, 16, dstIp, 0, 4);
-
-        byte[] dnsPayload = new byte[payloadLen];
-        System.arraycopy(packet, payloadOffset, dnsPayload, 0, payloadLen);
-        // Ignore DNS response packets (QR bit == 1); only process client queries
+        byte[] srcIp = Arrays.copyOfRange(packet, 12, 16);
+        byte[] dstIp = Arrays.copyOfRange(packet, 16, 20);
+        byte[] dnsPayload = Arrays.copyOfRange(packet, payloadOffset, payloadOffset + payloadLen);
         if ((dnsPayload[2] & 0x80) != 0) {
             return null;
         }
-
+        boolean rd = (dnsPayload[2] & 0x01) != 0;
         QueryInfo qi = parseDnsQuestion(dnsPayload);
         return new ParsedUdpPacket(
-                4,
-                srcIp,
-                dstIp,
-                srcPort,
-                dstPort,
-                dnsPayload,
+                4, srcIp, dstIp, srcPort, dstPort, dnsPayload,
                 qi != null ? qi.domain : null,
-                qi != null ? qi.qType : 0);
+                qi != null ? qi.qType : 0,
+                qi != null ? qi.qClass : 1,
+                rd);
     }
 
     private static ParsedUdpPacket parseIpv6Udp(byte[] packet, int length) {
-        if (length < 48) {
+        if (length < 48 || (packet[6] & 0xFF) != PROTO_UDP) {
             return null;
         }
-        int nextHeader = packet[6] & 0xFF;
-        if (nextHeader != PROTO_UDP) {
-            return null;
-        }
-        int payloadFieldLen = ((packet[4] & 0xFF) << 8) | (packet[5] & 0xFF);
+        int payloadFieldLen = u16(packet, 4);
         int effectiveLen = Math.min(length, 40 + payloadFieldLen);
         if (effectiveLen < 48) {
             return null;
         }
-
-        int srcPort = ((packet[40] & 0xFF) << 8) | (packet[41] & 0xFF);
-        int dstPort = ((packet[42] & 0xFF) << 8) | (packet[43] & 0xFF);
+        int srcPort = u16(packet, 40);
+        int dstPort = u16(packet, 42);
         if (dstPort != DNS_PORT) {
             return null;
         }
-        int udpLen = ((packet[44] & 0xFF) << 8) | (packet[45] & 0xFF);
+        int udpLen = u16(packet, 44);
         int payloadOffset = 48;
         int payloadLen = Math.min(udpLen - 8, effectiveLen - payloadOffset);
         if (payloadLen < 12) {
             return null;
         }
 
-        byte[] srcIp = new byte[16];
-        byte[] dstIp = new byte[16];
-        System.arraycopy(packet, 8, srcIp, 0, 16);
-        System.arraycopy(packet, 24, dstIp, 0, 16);
-
-        byte[] dnsPayload = new byte[payloadLen];
-        System.arraycopy(packet, payloadOffset, dnsPayload, 0, payloadLen);
+        byte[] srcIp = Arrays.copyOfRange(packet, 8, 24);
+        byte[] dstIp = Arrays.copyOfRange(packet, 24, 40);
+        byte[] dnsPayload = Arrays.copyOfRange(packet, payloadOffset, payloadOffset + payloadLen);
         if ((dnsPayload[2] & 0x80) != 0) {
             return null;
         }
-
+        boolean rd = (dnsPayload[2] & 0x01) != 0;
         QueryInfo qi = parseDnsQuestion(dnsPayload);
         return new ParsedUdpPacket(
-                6,
-                srcIp,
-                dstIp,
-                srcPort,
-                dstPort,
-                dnsPayload,
+                6, srcIp, dstIp, srcPort, dstPort, dnsPayload,
                 qi != null ? qi.domain : null,
-                qi != null ? qi.qType : 0);
-    }
-
-    public static final class QueryInfo {
-        public final String domain;
-        public final int qType;
-        public final int questionEndOffset;
-
-        public QueryInfo(String domain, int qType, int questionEndOffset) {
-            this.domain = domain;
-            this.qType = qType;
-            this.questionEndOffset = questionEndOffset;
-        }
+                qi != null ? qi.qType : 0,
+                qi != null ? qi.qClass : 1,
+                rd);
     }
 
     /**
-     * Extracts QNAME, QTYPE, and question section end offset from a raw DNS query.
+     * If packet is an inbound IPv4/IPv6 TCP SYN targeting port 53, synthesizes a minimal TCP RST+ACK
+     * so clients fail fast instead of hanging on SYN timeout (inbound TUN TCP is unsupported by design).
      */
+    public static byte[] buildTcpResetIfSynToDns(byte[] packet, int length) {
+        if (packet == null || length < 40) return null;
+        int version = (packet[0] >> 4) & 0x0F;
+        if (version == 4) {
+            int ihl = (packet[0] & 0x0F) * 4;
+            if (ihl < 20 || length < ihl + 20 || (packet[9] & 0xFF) != PROTO_TCP) return null;
+            int srcPort = u16(packet, ihl);
+            int dstPort = u16(packet, ihl + 2);
+            int flags = packet[ihl + 13] & 0xFF;
+            if (dstPort != DNS_PORT || (flags & 0x02) == 0 || (flags & 0x04) != 0) return null;
+            long seq = u32(packet, ihl + 4);
+            byte[] srcIp = Arrays.copyOfRange(packet, 12, 16);
+            byte[] dstIp = Arrays.copyOfRange(packet, 16, 20);
+            return buildIpv4TcpRst(dstIp, srcIp, dstPort, srcPort, seq + 1L);
+        } else if (version == 6) {
+            if (length < 60 || (packet[6] & 0xFF) != PROTO_TCP) return null;
+            int srcPort = u16(packet, 40);
+            int dstPort = u16(packet, 42);
+            int flags = packet[53] & 0xFF;
+            if (dstPort != DNS_PORT || (flags & 0x02) == 0 || (flags & 0x04) != 0) return null;
+            long seq = u32(packet, 44);
+            byte[] srcIp = Arrays.copyOfRange(packet, 8, 24);
+            byte[] dstIp = Arrays.copyOfRange(packet, 24, 40);
+            return buildIpv6TcpRst(dstIp, srcIp, dstPort, srcPort, seq + 1L);
+        }
+        return null;
+    }
+
     public static QueryInfo parseDnsQuestion(byte[] dns) {
-        if (dns == null || dns.length < 13) {
-            return null;
-        }
-        int qdCount = ((dns[4] & 0xFF) << 8) | (dns[5] & 0xFF);
-        if (qdCount < 1) {
-            return null;
-        }
+        if (dns == null || dns.length < 13) return null;
+        if (u16(dns, 4) < 1) return null;
+        int[] endPos = new int[1];
+        String name = decodeDnsName(dns, 12, endPos, false);
+        int pos = endPos[0];
+        if (name == null || name.isEmpty() || pos + 4 > dns.length) return null;
+        int qType = u16(dns, pos);
+        int qClass = u16(dns, pos + 2);
+        return new QueryInfo(name, qType, qClass, pos + 4);
+    }
+
+    /**
+     * Safe RFC 1035 domain name decoder with strict jump limit and bounds checks (immune to pointer loops).
+     */
+    public static String decodeDnsName(byte[] dns, int startOffset, int[] endPosOut, boolean allowCompression) {
+        if (dns == null || startOffset < 0 || startOffset >= dns.length) return null;
         StringBuilder sb = new StringBuilder(64);
-        int pos = 12;
-        int safety = 0;
-        while (pos < dns.length && safety++ < 128) {
-            int labelLen = dns[pos] & 0xFF;
-            if (labelLen == 0) {
-                pos++;
+        int pos = startOffset;
+        int endPos = -1;
+        int jumps = 0;
+        int labels = 0;
+        while (pos < dns.length && labels++ < 128) {
+            int len = dns[pos] & 0xFF;
+            if (len == 0) {
+                if (endPos < 0) endPos = pos + 1;
                 break;
             }
-            // Reject compression pointers in the first question section
-            if ((labelLen & 0xC0) != 0) {
-                return null;
+            if ((len & 0xC0) == 0xC0) {
+                if (!allowCompression || pos + 1 >= dns.length || ++jumps > MAX_NAME_JUMPS) {
+                    return null;
+                }
+                int ptr = ((len & 0x3F) << 8) | (dns[pos + 1] & 0xFF);
+                if (ptr >= dns.length || ptr == pos) return null;
+                if (endPos < 0) endPos = pos + 2;
+                pos = ptr;
+                continue;
             }
+            if ((len & 0xC0) != 0) return null; // reserved label type
             pos++;
-            if (pos + labelLen > dns.length) {
-                return null;
-            }
-            if (sb.length() > 0) {
-                sb.append('.');
-            }
-            sb.append(new String(dns, pos, labelLen, StandardCharsets.US_ASCII));
-            pos += labelLen;
+            if (pos + len > dns.length) return null;
+            if (sb.length() > 0) sb.append('.');
+            if (sb.length() + len > 253) return null;
+            sb.append(new String(dns, pos, len, StandardCharsets.US_ASCII));
+            pos += len;
         }
-        if (pos + 4 > dns.length || sb.length() == 0) {
-            return null;
+        if (endPos < 0) return null;
+        if (endPosOut != null && endPosOut.length > 0) {
+            endPosOut[0] = endPos;
         }
-        int qType = ((dns[pos] & 0xFF) << 8) | (dns[pos + 1] & 0xFF);
-        int questionEnd = pos + 4;
-        return new QueryInfo(sb.toString().toLowerCase(Locale.US), qType, questionEnd);
+        return sb.toString().toLowerCase(Locale.US);
+    }
+
+    public static boolean isTruncatedResponse(byte[] dns) {
+        return dns != null && dns.length >= 12 && (dns[2] & 0x02) != 0;
+    }
+
+    public static int getRcode(byte[] dns) {
+        return (dns != null && dns.length >= 12) ? (dns[3] & 0x0F) : -1;
     }
 
     /**
-     * Synthesizes an immediate RFC 1035 NXDOMAIN (RCODE=3) response for a blocked query.
-     * Cleanly handles A, AAAA, HTTPS (type 65), SVCB, and CNAME lookups with zero connect delay.
+     * Extracts up to MAX_CNAME_HOPS CNAME target hostnames from the Answer section of a DNS response.
+     * Compression-loop and bounds safe.
      */
+    public static List<String> extractCnameTargets(byte[] dns) {
+        if (dns == null || dns.length < 12) return Collections.emptyList();
+        int qdCount = u16(dns, 4);
+        int anCount = u16(dns, 6);
+        if (anCount <= 0) return Collections.emptyList();
+        int pos = skipQuestions(dns, 12, qdCount);
+        if (pos < 0) return Collections.emptyList();
+
+        List<String> targets = null;
+        int[] nextPos = new int[1];
+        for (int i = 0; i < anCount && pos < dns.length; i++) {
+            String rrName = decodeDnsName(dns, pos, nextPos, true);
+            if (rrName == null) break;
+            pos = nextPos[0];
+            if (pos + 10 > dns.length) break;
+            int rrType = u16(dns, pos);
+            int rdLen = u16(dns, pos + 8);
+            int rdataPos = pos + 10;
+            if (rdataPos + rdLen > dns.length) break;
+            if (rrType == TYPE_CNAME) {
+                String target = decodeDnsName(dns, rdataPos, null, true);
+                if (target != null && !target.isEmpty()) {
+                    if (targets == null) targets = new ArrayList<>(4);
+                    targets.add(target);
+                    if (targets.size() >= MAX_CNAME_HOPS) break;
+                }
+            }
+            pos = rdataPos + rdLen;
+        }
+        return (targets != null) ? targets : Collections.emptyList();
+    }
+
+    /**
+     * Returns minimum RR TTL across Answer & Authority sections (skipping OPT type 41), or -1 if none.
+     */
+    public static int extractMinTtlSeconds(byte[] dns) {
+        if (dns == null || dns.length < 12) return -1;
+        int qdCount = u16(dns, 4);
+        int anCount = u16(dns, 6);
+        int nsCount = u16(dns, 8);
+        int pos = skipQuestions(dns, 12, qdCount);
+        if (pos < 0) return -1;
+
+        long minTtl = Long.MAX_VALUE;
+        int[] nextPos = new int[1];
+        int totalRrs = anCount + nsCount;
+        for (int i = 0; i < totalRrs && pos < dns.length; i++) {
+            if (decodeDnsName(dns, pos, nextPos, true) == null) break;
+            pos = nextPos[0];
+            if (pos + 10 > dns.length) break;
+            int rrType = u16(dns, pos);
+            long ttl = u32(dns, pos + 4);
+            int rdLen = u16(dns, pos + 8);
+            if (pos + 10 + rdLen > dns.length) break;
+            if (rrType != TYPE_OPT && ttl < minTtl) {
+                minTtl = ttl;
+            }
+            pos += 10 + rdLen;
+        }
+        if (minTtl == Long.MAX_VALUE) return -1;
+        return (int) Math.min(minTtl, Integer.MAX_VALUE);
+    }
+
+    /**
+     * Clones a cached DNS response, sets Transaction ID, and decrements TTLs across Answer/Authority/Additional RRs
+     * (never modifying EDNS OPT type 41 pseudo-RR TTL field per RFC 6891).
+     */
+    public static byte[] rewriteTxIdAndDecrementTtl(byte[] cached, byte tx0, byte tx1, int elapsedSec) {
+        byte[] copy = Arrays.copyOf(cached, cached.length);
+        copy[0] = tx0;
+        copy[1] = tx1;
+        if (elapsedSec <= 0 || copy.length < 12) return copy;
+
+        int qdCount = u16(copy, 4);
+        int totalRrs = u16(copy, 6) + u16(copy, 8) + u16(copy, 10);
+        int pos = skipQuestions(copy, 12, qdCount);
+        if (pos < 0) return copy;
+
+        int[] nextPos = new int[1];
+        for (int i = 0; i < totalRrs && pos < copy.length; i++) {
+            if (decodeDnsName(copy, pos, nextPos, true) == null) break;
+            pos = nextPos[0];
+            if (pos + 10 > copy.length) break;
+            int rrType = u16(copy, pos);
+            int rdLen = u16(copy, pos + 8);
+            if (pos + 10 + rdLen > copy.length) break;
+            if (rrType != TYPE_OPT) {
+                long ttl = u32(copy, pos + 4);
+                long updated = Math.max(1L, ttl - elapsedSec);
+                writeU32(copy, pos + 4, updated);
+            }
+            pos += 10 + rdLen;
+        }
+        return copy;
+    }
+
+    private static int skipQuestions(byte[] dns, int startPos, int qdCount) {
+        int pos = startPos;
+        int[] nextPos = new int[1];
+        for (int i = 0; i < qdCount; i++) {
+            if (decodeDnsName(dns, pos, nextPos, true) == null) return -1;
+            pos = nextPos[0] + 4;
+            if (pos > dns.length) return -1;
+        }
+        return pos;
+    }
+
     public static byte[] buildNxDomainResponse(byte[] query) {
         QueryInfo qi = parseDnsQuestion(query);
         int questionEnd = (qi != null) ? qi.questionEndOffset : query.length;
@@ -225,33 +379,19 @@ public final class DnsPacket {
             questionEnd = Math.min(query.length, 12);
         }
         byte[] resp = new byte[questionEnd];
-        // Copy Transaction ID
         resp[0] = query[0];
         resp[1] = query[1];
-        // Flags: QR=1, Opcode=0, AA=0, TC=0, RD=copied from query, RA=1, Z=0, RCODE=3 (NXDOMAIN)
         int rdBit = query[2] & 0x01;
         resp[2] = (byte) (0x80 | rdBit);
-        resp[3] = (byte) 0x83; // RA=1, RCODE=3
-        // QDCOUNT = 1 (or 0 if malformed)
+        resp[3] = (byte) 0x83; // RA=1, RCODE=3 (NXDOMAIN)
         resp[4] = 0;
         resp[5] = (byte) (questionEnd > 12 ? 1 : 0);
-        // ANCOUNT, NSCOUNT, ARCOUNT = 0
-        resp[6] = 0;
-        resp[7] = 0;
-        resp[8] = 0;
-        resp[9] = 0;
-        resp[10] = 0;
-        resp[11] = 0;
         if (questionEnd > 12) {
             System.arraycopy(query, 12, resp, 12, questionEnd - 12);
         }
         return resp;
     }
 
-    /**
-     * Builds a truncated (TC=1) response preserving Transaction ID and Question section
-     * when an upstream UDP answer exceeds the TUN MTU.
-     */
     public static byte[] buildTruncatedResponse(byte[] query) {
         QueryInfo qi = parseDnsQuestion(query);
         int questionEnd = (qi != null) ? qi.questionEndOffset : query.length;
@@ -262,9 +402,8 @@ public final class DnsPacket {
         resp[0] = query[0];
         resp[1] = query[1];
         int rdBit = query[2] & 0x01;
-        // QR=1 (0x80), TC=1 (0x02), RD copied
-        resp[2] = (byte) (0x82 | rdBit);
-        resp[3] = (byte) 0x80; // RA=1, RCODE=0 (NOERROR)
+        resp[2] = (byte) (0x82 | rdBit); // QR=1, TC=1, RD copied
+        resp[3] = (byte) 0x80; // RA=1, RCODE=0
         resp[4] = 0;
         resp[5] = (byte) (questionEnd > 12 ? 1 : 0);
         if (questionEnd > 12) {
@@ -273,9 +412,6 @@ public final class DnsPacket {
         return resp;
     }
 
-    /**
-     * Wraps a DNS response payload into a complete IPv4 or IPv6 UDP packet addressed back to the original client.
-     */
     public static byte[] buildUdpResponsePacket(ParsedUdpPacket req, byte[] dnsResponse, int respLen) {
         if (req.ipVersion == 4) {
             return buildIpv4UdpPacket(req.dstIp, req.srcIp, req.dstPort, req.srcPort, dnsResponse, respLen);
@@ -289,81 +425,103 @@ public final class DnsPacket {
         int udpLen = 8 + payloadLen;
         int totalLen = 20 + udpLen;
         byte[] out = new byte[totalLen];
-
-        // IPv4 header
-        out[0] = 0x45; // Version 4, IHL 5 (20 bytes)
-        out[1] = 0x00; // DSCP/ECN
-        out[2] = (byte) ((totalLen >> 8) & 0xFF);
-        out[3] = (byte) (totalLen & 0xFF);
-        out[4] = 0x00; // Identification
-        out[5] = 0x00;
-        out[6] = 0x40; // Don't Fragment
-        out[7] = 0x00;
-        out[8] = 64;   // TTL
+        out[0] = 0x45;
+        writeU16(out, 2, totalLen);
+        out[6] = 0x40;
+        out[8] = 64;
         out[9] = PROTO_UDP;
-        out[10] = 0x00;
-        out[11] = 0x00;
         System.arraycopy(srcIp, 0, out, 12, 4);
         System.arraycopy(dstIp, 0, out, 16, 4);
+        writeU16(out, 10, computeChecksum(out, 0, 20));
 
-        int ipChecksum = computeChecksum(out, 0, 20);
-        out[10] = (byte) ((ipChecksum >> 8) & 0xFF);
-        out[11] = (byte) (ipChecksum & 0xFF);
-
-        // UDP header
-        out[20] = (byte) ((srcPort >> 8) & 0xFF);
-        out[21] = (byte) (srcPort & 0xFF);
-        out[22] = (byte) ((dstPort >> 8) & 0xFF);
-        out[23] = (byte) (dstPort & 0xFF);
-        out[24] = (byte) ((udpLen >> 8) & 0xFF);
-        out[25] = (byte) (udpLen & 0xFF);
-        out[26] = 0x00;
-        out[27] = 0x00;
-
+        writeU16(out, 20, srcPort);
+        writeU16(out, 22, dstPort);
+        writeU16(out, 24, udpLen);
         System.arraycopy(payload, 0, out, 28, payloadLen);
-
-        int udpChecksum = computeIpv4UdpChecksum(srcIp, dstIp, out, 20, udpLen);
-        out[26] = (byte) ((udpChecksum >> 8) & 0xFF);
-        out[27] = (byte) (udpChecksum & 0xFF);
-
+        writeU16(out, 26, computeIpv4TransportChecksum(srcIp, dstIp, PROTO_UDP, out, 20, udpLen, true));
         return out;
     }
 
     private static byte[] buildIpv6UdpPacket(
             byte[] srcIp, byte[] dstIp, int srcPort, int dstPort, byte[] payload, int payloadLen) {
         int udpLen = 8 + payloadLen;
-        int totalLen = 40 + udpLen;
-        byte[] out = new byte[totalLen];
-
-        // IPv6 header (40 bytes)
-        out[0] = 0x60; // Version 6
-        out[1] = 0x00;
-        out[2] = 0x00;
-        out[3] = 0x00;
-        out[4] = (byte) ((udpLen >> 8) & 0xFF);
-        out[5] = (byte) (udpLen & 0xFF);
-        out[6] = PROTO_UDP; // Next Header
-        out[7] = 64;        // Hop Limit
+        byte[] out = new byte[40 + udpLen];
+        out[0] = 0x60;
+        writeU16(out, 4, udpLen);
+        out[6] = PROTO_UDP;
+        out[7] = 64;
         System.arraycopy(srcIp, 0, out, 8, 16);
         System.arraycopy(dstIp, 0, out, 24, 16);
 
-        // UDP header
-        out[40] = (byte) ((srcPort >> 8) & 0xFF);
-        out[41] = (byte) (srcPort & 0xFF);
-        out[42] = (byte) ((dstPort >> 8) & 0xFF);
-        out[43] = (byte) (dstPort & 0xFF);
-        out[44] = (byte) ((udpLen >> 8) & 0xFF);
-        out[45] = (byte) (udpLen & 0xFF);
-        out[46] = 0x00;
-        out[47] = 0x00;
-
+        writeU16(out, 40, srcPort);
+        writeU16(out, 42, dstPort);
+        writeU16(out, 44, udpLen);
         System.arraycopy(payload, 0, out, 48, payloadLen);
-
-        int udpChecksum = computeIpv6UdpChecksum(srcIp, dstIp, out, 40, udpLen);
-        out[46] = (byte) ((udpChecksum >> 8) & 0xFF);
-        out[47] = (byte) (udpChecksum & 0xFF);
-
+        writeU16(out, 46, computeIpv6TransportChecksum(srcIp, dstIp, PROTO_UDP, out, 40, udpLen, true));
         return out;
+    }
+
+    private static byte[] buildIpv4TcpRst(byte[] srcIp, byte[] dstIp, int srcPort, int dstPort, long ackNum) {
+        byte[] out = new byte[40];
+        out[0] = 0x45;
+        writeU16(out, 2, 40);
+        out[6] = 0x40;
+        out[8] = 64;
+        out[9] = PROTO_TCP;
+        System.arraycopy(srcIp, 0, out, 12, 4);
+        System.arraycopy(dstIp, 0, out, 16, 4);
+        writeU16(out, 10, computeChecksum(out, 0, 20));
+
+        writeU16(out, 20, srcPort);
+        writeU16(out, 22, dstPort);
+        writeU32(out, 24, 0L);
+        writeU32(out, 28, ackNum);
+        out[32] = 0x50; // data offset = 5 (20 bytes)
+        out[33] = 0x14; // RST | ACK
+        writeU16(out, 36, computeIpv4TransportChecksum(srcIp, dstIp, PROTO_TCP, out, 20, 20, false));
+        return out;
+    }
+
+    private static byte[] buildIpv6TcpRst(byte[] srcIp, byte[] dstIp, int srcPort, int dstPort, long ackNum) {
+        byte[] out = new byte[60];
+        out[0] = 0x60;
+        writeU16(out, 4, 20);
+        out[6] = PROTO_TCP;
+        out[7] = 64;
+        System.arraycopy(srcIp, 0, out, 8, 16);
+        System.arraycopy(dstIp, 0, out, 24, 16);
+
+        writeU16(out, 40, srcPort);
+        writeU16(out, 42, dstPort);
+        writeU32(out, 44, 0L);
+        writeU32(out, 48, ackNum);
+        out[52] = 0x50;
+        out[53] = 0x14; // RST | ACK
+        writeU16(out, 56, computeIpv6TransportChecksum(srcIp, dstIp, PROTO_TCP, out, 40, 20, false));
+        return out;
+    }
+
+    private static int u16(byte[] b, int off) {
+        return ((b[off] & 0xFF) << 8) | (b[off + 1] & 0xFF);
+    }
+
+    private static long u32(byte[] b, int off) {
+        return ((long) (b[off] & 0xFF) << 24)
+                | ((long) (b[off + 1] & 0xFF) << 16)
+                | ((long) (b[off + 2] & 0xFF) << 8)
+                | (long) (b[off + 3] & 0xFF);
+    }
+
+    private static void writeU16(byte[] b, int off, int val) {
+        b[off] = (byte) ((val >> 8) & 0xFF);
+        b[off + 1] = (byte) (val & 0xFF);
+    }
+
+    private static void writeU32(byte[] b, int off, long val) {
+        b[off] = (byte) ((val >>> 24) & 0xFF);
+        b[off + 1] = (byte) ((val >>> 16) & 0xFF);
+        b[off + 2] = (byte) ((val >>> 8) & 0xFF);
+        b[off + 3] = (byte) (val & 0xFF);
     }
 
     private static int sumBytes(byte[] data, int offset, int length) {
@@ -391,28 +549,18 @@ public final class DnsPacket {
         return foldChecksum(sumBytes(data, offset, length));
     }
 
-    private static int computeIpv4UdpChecksum(
-            byte[] srcIp, byte[] dstIp, byte[] packet, int udpOffset, int udpLen) {
-        int sum = 0;
-        sum += sumBytes(srcIp, 0, 4);
-        sum += sumBytes(dstIp, 0, 4);
-        sum += PROTO_UDP;
-        sum += udpLen;
-        sum += sumBytes(packet, udpOffset, udpLen);
+    private static int computeIpv4TransportChecksum(
+            byte[] srcIp, byte[] dstIp, int proto, byte[] packet, int off, int len, boolean udpZeroFix) {
+        int sum = sumBytes(srcIp, 0, 4) + sumBytes(dstIp, 0, 4) + proto + len + sumBytes(packet, off, len);
         int res = foldChecksum(sum);
-        return res == 0 ? 0xFFFF : res;
+        return (udpZeroFix && res == 0) ? 0xFFFF : res;
     }
 
-    private static int computeIpv6UdpChecksum(
-            byte[] srcIp, byte[] dstIp, byte[] packet, int udpOffset, int udpLen) {
-        int sum = 0;
-        sum += sumBytes(srcIp, 0, 16);
-        sum += sumBytes(dstIp, 0, 16);
-        sum += (udpLen >>> 16) & 0xFFFF;
-        sum += udpLen & 0xFFFF;
-        sum += PROTO_UDP;
-        sum += sumBytes(packet, udpOffset, udpLen);
+    private static int computeIpv6TransportChecksum(
+            byte[] srcIp, byte[] dstIp, int proto, byte[] packet, int off, int len, boolean udpZeroFix) {
+        int sum = sumBytes(srcIp, 0, 16) + sumBytes(dstIp, 0, 16)
+                + ((len >>> 16) & 0xFFFF) + (len & 0xFFFF) + proto + sumBytes(packet, off, len);
         int res = foldChecksum(sum);
-        return res == 0 ? 0xFFFF : res;
+        return (udpZeroFix && res == 0) ? 0xFFFF : res;
     }
 }

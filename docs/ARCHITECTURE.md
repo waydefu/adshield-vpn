@@ -18,6 +18,7 @@ AdShield is an ultra-lightweight, low-battery, rootless Android local DNS ad & p
    - Strictly **DNS-only split routing**: route ONLY virtual DNS endpoints (`10.111.222.2/32` and `fd00:1:fd00:1:fd00:1:fd00:2/128`) into the TUN interface.
    - **Zero** non-DNS traffic capture; never add `0.0.0.0/0` or `::/0`.
    - **No** full-traffic VPN, HTTPS MITM, or user CA certificate installation.
+   - **TCP boundary (W4 decision)**: Upstream DNS-over-TCP fallback (RFC 1035 §4.2.2) is fully implemented over protected sockets when upstream UDP answers have `TC=1`. Inbound DNS-over-TCP to the virtual TUN IP (`10.111.222.2:53` / `fd00:...2:53`) is **explicitly unsupported** to avoid embedding a userspace TCP stack under the zero-dependency / <=100 KiB APK redline; inbound TCP SYN packets to port 53 receive an immediate `RST+ACK` so clients fail fast without stalling.
 3. **Rules & Privacy**:
    - Curated domain rules (1,000–2,000 entries as a reference ceiling, not a quantity KPI); no mega-subscription lists.
    - **Manual-only** rule update check, user-confirmed download, atomic hot-swap, and rollback. **Zero** background rule updates or periodic polling.

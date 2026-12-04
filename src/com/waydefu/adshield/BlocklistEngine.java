@@ -413,6 +413,12 @@ public final class BlocklistEngine {
         }
     }
 
+    public boolean isWhitelisted(String rawDomain) {
+        if (rawDomain == null || rawDomain.isEmpty()) return false;
+        String domain = normalizeDomain(rawDomain);
+        return !domain.isEmpty() && findMatchedSuffix(domain, userAllowed) != null;
+    }
+
     public boolean shouldBlock(String rawDomain) {
         return match(rawDomain).blocked;
     }
