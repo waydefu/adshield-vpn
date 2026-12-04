@@ -104,6 +104,15 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        if (intent != null && intent.getBooleanExtra(EXTRA_AUTO_START, false)) {
+            startOrRequestVpn();
+        }
+    }
+
+    @Override
     protected void onStart() {
         super.onStart();
         VpnStateStore.getInstance().addListener(this);
@@ -460,9 +469,13 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         boolean singleApp = engine.isSingleAppMode();
         String targetPkg = engine.getTargetPackage();
 
-        // Private DNS check
-        String privDnsMode = Settings.Global.getString(getContentResolver(), "private_dns_mode");
-        boolean privDnsConflict = "hostname".equalsIgnoreCase(privDnsMode);
+        // Private DNS check (guarded against OEM restrictions)
+        boolean privDnsConflict = false;
+        try {
+            String privDnsMode = Settings.Global.getString(getContentResolver(), "private_dns_mode");
+            privDnsConflict = "hostname".equalsIgnoreCase(privDnsMode);
+        } catch (Throwable ignored) {
+        }
         privateDnsWarning.setVisibility(privDnsConflict ? View.VISIBLE : View.GONE);
 
         // Status Pill + Power Shield visual state
@@ -632,6 +645,8 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         EditText input = new EditText(this);
         input.setHint("例如 com.example.app");
         input.setText(engine.getTargetPackage());
+        input.setTextColor(C_TEXT_PRIMARY);
+        input.setHintTextColor(C_TEXT_MUTED);
         input.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
         input.setPadding(dp(20), dp(14), dp(20), dp(14));
 
@@ -684,6 +699,8 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
     private void promptAddDomain(boolean isBlacklist) {
         EditText input = new EditText(this);
         input.setHint("例如 ads.example.com");
+        input.setTextColor(C_TEXT_PRIMARY);
+        input.setHintTextColor(C_TEXT_MUTED);
         input.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
         input.setPadding(dp(20), dp(14), dp(20), dp(14));
 

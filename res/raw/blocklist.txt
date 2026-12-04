@@ -69,7 +69,8 @@ toponad.com
 startappservice.com
 startappexchange.com
 start.io
-yandex.ru.ads
+an.yandex.ru
+ads.yandex.ru
 ads.yahoo.com
 adserver.yahoo.com
 analytics.yahoo.com
