@@ -68,11 +68,67 @@ if [[ -z "$D8_JAR" || ! -f "$D8_JAR" ]]; then
     exit 1
 fi
 
-KEYSTORE="${KEYSTORE_PATH:-$BUILD_DIR/debug.keystore}"
+DEFAULT_KEYSTORE_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/adshield-vpn"
+KEYSTORE_INPUT="${KEYSTORE_PATH:-$DEFAULT_KEYSTORE_DIR/local-signing.keystore}"
+KEYSTORE="$(realpath -m -- "$KEYSTORE_INPUT")"
+BUILD_PATH="$(realpath -m -- "$BUILD_DIR")"
+KEYSTORE_INPUT="$(realpath -ms -- "$KEYSTORE_INPUT")"
+if [[ "$KEYSTORE" == "$BUILD_PATH" || "$KEYSTORE" == "$BUILD_PATH/"* ||
+      "$KEYSTORE_INPUT" == "$BUILD_DIR" || "$KEYSTORE_INPUT" == "$BUILD_DIR/"* ]]; then
+    echo "ERROR: KEYSTORE_PATH must be outside build/." >&2
+    exit 1
+fi
+if [[ -z "${KEYSTORE_PATH:-}" && "$KEYSTORE" == "$(realpath -m -- "$ROOT_DIR")/"* ]]; then
+    echo "ERROR: Default signing keystore must be outside the checkout. Set XDG_CONFIG_HOME or KEYSTORE_PATH." >&2
+    exit 1
+fi
 KEY_ALIAS="${KEY_ALIAS:-adshield}"
 KEYSTORE_PASS="${KEYSTORE_PASS:-android}"
 KEY_PASS="${KEY_PASS:-android}"
+export KEYSTORE_PASS KEY_PASS
 APK_OUTPUT="${APK_OUTPUT:-$BUILD_DIR/adshield-release.apk}"
+if [[ "$(realpath -m -- "$APK_OUTPUT")" == "$KEYSTORE" ]]; then
+    echo "ERROR: APK_OUTPUT must not overwrite the signing keystore." >&2
+    exit 1
+fi
+EXPECTED_CERT_SHA256="${EXPECTED_CERT_SHA256:-}"
+EXPECTED_CERT_SHA256="${EXPECTED_CERT_SHA256,,}"
+
+if [[ -n "$EXPECTED_CERT_SHA256" && ! "$EXPECTED_CERT_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+    echo "ERROR: EXPECTED_CERT_SHA256 must be a 64-digit SHA-256 fingerprint." >&2
+    exit 1
+fi
+if [[ ! -f "$KEYSTORE" ]]; then
+    if [[ -e "$KEYSTORE" || "${REQUIRE_EXISTING_KEYSTORE:-0}" == 1 || -n "$EXPECTED_CERT_SHA256" ]]; then
+        echo "ERROR: Existing signing keystore required: $KEYSTORE" >&2
+        exit 1
+    fi
+    (
+        umask 077
+        mkdir -p -- "$(dirname -- "$KEYSTORE")"
+        staging="$(mktemp -d -- "$(dirname -- "$KEYSTORE")/.key.XXXXXXXX")"
+        trap 'rm -rf -- "$staging"' EXIT
+        keytool -genkeypair \
+            -keystore "$staging/local.keystore" \
+            -storepass:env KEYSTORE_PASS \
+            -keypass:env KEY_PASS \
+            -alias "$KEY_ALIAS" \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=AdShield,OU=OpenSource,O=Waydefu,L=Taipei,ST=TW,C=TW"
+        chmod 600 -- "$staging/local.keystore"
+        # Publish without replacing a key created by another checkout.
+        ln -T -- "$staging/local.keystore" "$KEYSTORE" || [[ -f "$KEYSTORE" ]]
+    )
+fi
+if [[ -n "$EXPECTED_CERT_SHA256" ]]; then
+    key_cert="$(keytool -exportcert -keystore "$KEYSTORE" -storepass:env KEYSTORE_PASS -alias "$KEY_ALIAS" | sha256sum)"
+    if [[ "${key_cert%% *}" != "$EXPECTED_CERT_SHA256" ]]; then
+        echo "ERROR: Keystore certificate SHA-256 does not match EXPECTED_CERT_SHA256." >&2
+        exit 1
+    fi
+fi
 
 echo "Toolchain:"
 echo "  ANDROID_JAR = $ANDROID_JAR"
@@ -112,6 +168,7 @@ javac -source 11 -target 11 \
     "$ROOT_DIR/test/BlocklistTest.java" \
     "$ROOT_DIR/test/StatsStoreTest.java" \
     "$ROOT_DIR/test/StatsChartTest.java" \
+    "$ROOT_DIR/test/LegacyPreferencesTest.java" \
     "$ROOT_DIR/test/PrivacyUpstreamW5Test.java" \
     "$ROOT_DIR/test/DnsSecurityCacheW55Test.java" \
     "$ROOT_DIR/test/DnsRaceCompatW55Test.java" \
@@ -120,7 +177,8 @@ java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" DnsPacketTest
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" DnsCoreW4Test
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" BlocklistTest "$ROOT_DIR/res/raw/blocklist.txt"
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" StatsStoreTest
-java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" StatsChartTest
+java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" com.waydefu.adshield.StatsChartTest
+java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes:$ANDROID_JAR" com.waydefu.adshield.LegacyPreferencesTest
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" PrivacyUpstreamW5Test "$ROOT_DIR/res/raw/blocklist.txt"
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" DnsSecurityCacheW55Test
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" DnsRaceCompatW55Test
@@ -140,30 +198,35 @@ cp "$BUILD_DIR/dex/classes.dex" "$BUILD_DIR/classes.dex"
 "$ZIPALIGN" -f -p 4 "$BUILD_DIR/unaligned.apk" "$BUILD_DIR/aligned.apk"
 
 echo "[7/7] Signing and verifying APK..."
-if [[ ! -f "$KEYSTORE" ]]; then
-    keytool -genkeypair -v \
-        -keystore "$KEYSTORE" \
-        -storepass "$KEYSTORE_PASS" \
-        -keypass "$KEY_PASS" \
-        -alias "$KEY_ALIAS" \
-        -keyalg RSA \
-        -keysize 2048 \
-        -validity 10000 \
-        -dname "CN=AdShield,OU=OpenSource,O=Waydefu,L=Taipei,ST=TW,C=TW" >/dev/null 2>&1
-fi
-
 "$APKSIGNER" sign \
     --v1-signing-enabled false \
     --v2-signing-enabled true \
     --v3-signing-enabled true \
     --ks "$KEYSTORE" \
     --ks-key-alias "$KEY_ALIAS" \
-    --ks-pass "pass:$KEYSTORE_PASS" \
-    --key-pass "pass:$KEY_PASS" \
-    --out "$APK_OUTPUT" \
+    --ks-pass env:KEYSTORE_PASS \
+    --key-pass env:KEY_PASS \
+    --out "$BUILD_DIR/signed.apk" \
     "$BUILD_DIR/aligned.apk"
 
-chmod 644 "$APK_OUTPUT"
-"$APKSIGNER" verify --verbose "$APK_OUTPUT" | grep -E "Verifies|Verified using"
+certs="$("$APKSIGNER" verify --verbose --print-certs "$BUILD_DIR/signed.apk")"
+printf '%s\n' "$certs"
+cert_sha="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' <<< "$certs")"
+if [[ ! "$cert_sha" =~ ^[0-9a-f]{64}$ || ( -n "$EXPECTED_CERT_SHA256" && "$cert_sha" != "$EXPECTED_CERT_SHA256" ) ]]; then
+    echo "ERROR: APK signing certificate SHA-256 is missing or unexpected." >&2
+    exit 1
+fi
+badging="$("$AAPT2" dump badging "$BUILD_DIR/signed.apk")"
+package="$(sed -n "s/^package: name='\([^']*\)'.*/\1/p" <<< "$badging")"
+version_code="$(sed -n "s/^package: .*versionCode='\([^']*\)'.*/\1/p" <<< "$badging")"
+version_name="$(sed -n "s/^package: .*versionName='\([^']*\)'.*/\1/p" <<< "$badging")"
+if [[ -z "$package" || ! "$version_code" =~ ^[0-9]+$ || -z "$version_name" ]]; then
+    echo "ERROR: Missing package or version metadata in the signed APK." >&2
+    exit 1
+fi
+printf 'package=%s\nversionCode=%s\nversionName=%s\ncertSha256=%s\n' \
+    "$package" "$version_code" "$version_name" "$cert_sha" | tee "$BUILD_DIR/APK-INFO.txt"
+chmod 644 "$BUILD_DIR/signed.apk"
+mv -fT -- "$BUILD_DIR/signed.apk" "$APK_OUTPUT"
 ls -lh "$APK_OUTPUT"
 echo "BUILD_SUCCESS: $APK_OUTPUT"

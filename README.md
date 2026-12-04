@@ -4,14 +4,15 @@
 [![Release](https://img.shields.io/github/v/release/waydefu/adshield-vpn)](https://github.com/waydefu/adshield-vpn/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981.svg)](LICENSE)
 
-極輕量、零第三方依賴、超低耗電的 Android 本機 **DNS-only VPN** 廣告與隱私防護 App（`2.0.0-rc1` APK 約 **89 KiB**，嚴格控制在 100 KB 內）。  
-*Ultra-lightweight (<100 KB), zero-dependency, DNS-only local VPN ad & privacy blocker for Android.*
+Android 本機 **DNS-only VPN** 廣告與隱私防護 App，零第三方執行期依賴。`2.0.0-rc2` 候選的本機簽章 APK 為 **98,977 bytes（98.98 KB／96.66 KiB）**。待機 CPU、PSS、耗電與裝置相容性目標見 [W6 實機驗收](docs/W6_AUDIT_AND_ACCEPTANCE.md)。
+
+*Local DNS-only VPN ad and privacy blocker for Android, with no third-party runtime dependencies.*
 
 ---
 
 ## 核心特色 / Features
 
-- **近乎零耗電（DNS-only Split Routing）**
+- **DNS-only 分流（Split Routing）**
   - 只把虛擬 DNS IP（IPv4 `10.111.222.2/32` 與 IPv6 `fd00:1:fd00:1:fd00:1:fd00:2/128`）導進本機 TUN 介面，**不接管 `0.0.0.0/0` 主流量**。
   - 所有圖片、影片、聊天、遊戲主流量完全直連外網；待機時核心阻塞等待，零背景輪詢。
 - **強化 DNS 核心（IPv4/IPv6 + 快取 + CNAME + 上游 TCP + 加密 DoT/DoH）**
@@ -29,7 +30,7 @@
 ## 下載安裝 / Download & Install
 
 1. 前往 [**Releases**](https://github.com/waydefu/adshield-vpn/releases) 下載最新版本的 `AdShield-vX.Y.Z.apk`。
-2. 在 Android 手機安裝 APK（支援 Android 8.0 / API 26 以上，實測支援至 Android 16）。
+2. 在 Android 手機安裝 APK（最低 API 26／Android 8.0。Android 8–16 實機矩陣待驗收）。
 3. 打開 **AdShield** → 點擊中央電源按鈕 → 允許系統 VPN 連線權限即可生效。
 
 ### 注意事項 / Tips
@@ -42,7 +43,7 @@
 
 ## 本機編譯 / Build from Source
 
-只需 **JDK 11+** 與 **Android SDK（API 34+）**，不依賴 Gradle，數秒即可編譯與執行單元測試：
+只需 **JDK 11+** 與 **Android SDK（API 34+）**，不依賴 Gradle，即可編譯與執行單元測試：
 
 ```bash
 export ANDROID_HOME=/path/to/android-sdk
@@ -52,20 +53,16 @@ export ANDROID_HOME=/path/to/android-sdk
 編譯腳本會依序完成：
 1. `aapt2` 資源編譯與連結
 2. `javac` 編譯主程式
-3. 執行純 JVM 單元測試（`DnsPacketTest` + `BlocklistTest`）
+3. 執行 9 組 JVM 測試與 `RuleMatchBenchmark`
 4. `d8` 轉譯為 `classes.dex`
-5. `zipalign` 對齊與 `apksigner` 簽章驗證
+5. `zipalign` 對齊、`apksigner` v2／v3 簽章驗證，並在 `build/APK-INFO.txt` 記錄套件、版本與憑證 SHA-256
 
-如需自訂簽章金鑰，可透過環境變數指定：
+### 簽章與升級 / Signing & Upgrades
 
-```bash
-KEYSTORE_PATH=/path/to/release.keystore \
-KEY_ALIAS=adshield \
-KEYSTORE_PASS=... \
-KEY_PASS=... \
-APK_OUTPUT=build/AdShield-release.apk \
-./build.sh
-```
+- 預設金鑰位於 `${XDG_CONFIG_HOME:-$HOME/.config}/adshield-vpn/local-signing.keystore`。首次建置以目錄 `700`、金鑰 `600` 建立，後續建置沿用同一檔案。請備份金鑰並保存在 Git 與 `build/` 之外。
+- 自訂金鑰可用 `KEYSTORE_PATH`、`KEY_ALIAS`、`KEYSTORE_PASS`、`KEY_PASS`。定期建置可設 `REQUIRE_EXISTING_KEYSTORE=1` 及 `EXPECTED_CERT_SHA256=<64 位十六進位指紋>`，讓缺少金鑰或指紋不符的建置直接失敗。
+- 原地升級需要同套件、相容簽章與遞增的發布版本碼。`v1.0.2`、`2.0.0-rc1`、`2.0.0-rc2` 的 `versionCode` 分別為 `3`、`4`、`5`。若舊 APK 使用已遺失的臨時金鑰，請先匯出自訂黑白名單，再由使用者解除安裝、重新安裝並匯入。解除安裝會刪除其他本機設定與統計；如仍有原金鑰，可保留簽章路徑並驗證原地升級。
+- GitHub 正式發行要求 `RELEASE_KEYSTORE_B64`。有設定 `RELEASE_CERT_SHA256` 時會比對指紋。發行附 `APK-INFO.txt` 與 `SHA256SUMS.txt`。`ci-debug` 預覽使用暫時的簽章身分，請以同一持久化金鑰產出的 APK 驗收後續升級。
 
 ---
 
@@ -84,11 +81,16 @@ APK_OUTPUT=build/AdShield-release.apk \
 │   ├── AdShieldTileService.java            # 系統快速設定磁貼
 │   ├── BlocklistEngine.java                # O(depth) 後綴匹配與黑白名單持久化
 │   ├── DnsPacket.java                      # IPv4/IPv6 UDP + RFC 1035 DNS 編解碼
+│   ├── DnsCache.java                       # 有界 DNS TTL 快取
+│   ├── DnsResolutionCoordinator.java       # 依世代隔離查詢合併與快取寫入
+│   ├── StatsHistoryStore.java              # 有界本機歷史與排名摘要
+│   ├── StatsChartMath.java                  # 原生圖表比例與輔助標籤
 │   ├── MainActivity.java                   # AMOLED 深色主介面
 │   └── VpnStateStore.java                  # 執行狀態與即時查詢紀錄
 └── test/
     ├── DnsPacketTest.java                  # 封包解析、NXDOMAIN 與校驗和單元測試
-    └── BlocklistTest.java                  # 規則正規化、命中與防誤殺回歸測試
+    ├── BlocklistTest.java                  # 規則正規化、命中與防誤殺回歸測試
+    └── …                                   # 統計、DNS、相容性與升級回歸
 ```
 
 ---

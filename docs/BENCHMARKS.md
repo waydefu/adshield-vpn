@@ -77,6 +77,17 @@
 | Unit & TLS negative tests | All 6 suites (`DnsPacketTest`, `DnsCoreW4Test`, `BlocklistTest`, `StatsStoreTest`, `StatsChartTest`, `PrivacyUpstreamW5Test` incl. untrusted self-signed TLS rejection + zero plaintext fallback) | **PASS** |
 | F8 Ultra live DoT/DoH / battery delta | **NOT VERIFIED** (pending device install) | **NOT VERIFIED** |
 
+### W5.5 Local Verification (2026-12-04, `2.0.0-rc2` candidate)
+
+| Metric | PR #21 baseline (`fec0e47`) | RC2 candidate |
+| :--- | ---: | ---: |
+| Signed APK | 98,977 bytes (98.98 KB / 96.66 KiB) | 98,977 bytes (98.98 KB / 96.66 KiB) |
+| Rule match P99 (`n=100,000`, 346 rules) | 2.71 µs | 1.09 µs |
+| JVM suites | 8 PASS | 9 PASS, including legacy preference loading |
+
+Both builds used ARM64 Ubuntu PRoot, OpenJDK 21, and Android platform 34. The APK meets the 100 KB project target and the 102,400-byte CI limit. The P99 target is 1,000 µs. The individual timing samples vary with host scheduling. F8 Ultra memory, idle CPU, battery, and stability remain `NOT VERIFIED`.
+
+
 ## 3. W0 Rule Inventory (Handoff to W1 #5)
 
 Existing `res/raw/blocklist.txt` contains **289** unique valid domains across 6 sections:
