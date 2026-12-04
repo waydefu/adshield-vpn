@@ -43,6 +43,27 @@ public final class BlocklistEngine {
     private static final String KEY_BLACKLIST = "user_blacklist";
     private static final String KEY_SINGLE_APP_MODE = "single_app_mode";
     private static final String KEY_TARGET_PACKAGE = "target_package";
+    private static final String KEY_SCOPE_MODE = "scope_mode";
+    private static final String KEY_EXCLUDED_PACKAGES = "excluded_packages";
+    private static final String KEY_DISABLED_CATEGORIES = "disabled_categories";
+    private static final String KEY_BLOCK_KNOWN_DOH = "block_known_doh";
+    private static final String KEY_UPSTREAM_MODE = "upstream_mode";
+    private static final String KEY_CUSTOM_DOT = "custom_dot_spec";
+
+    public enum ScopeMode {
+        ALL,      // System-wide (disallows only self)
+        EXCLUDE,  // System-wide except excludedPackages (+ self)
+        ONLY      // Single target package only (uses addAllowedApplication exclusively)
+    }
+
+    private static final Set<String> KNOWN_DOH_DOMAINS = Collections.unmodifiableSet(new HashSet<>(java.util.Arrays.asList(
+            "dns.google",
+            "cloudflare-dns.com",
+            "mozilla.cloudflare-dns.com",
+            "dns.quad9.net",
+            "doh.opendns.com",
+            "dns.nextdns.io"
+    )));
 
     public static final class RuleEntry {
         public final String id;
@@ -137,10 +158,15 @@ public final class BlocklistEngine {
 
     private final Set<String> userBlocked = ConcurrentHashMap.newKeySet();
     private final Set<String> userAllowed = ConcurrentHashMap.newKeySet();
+    private final Set<String> excludedPackages = ConcurrentHashMap.newKeySet();
+    private final Set<String> disabledCategories = ConcurrentHashMap.newKeySet();
 
     private volatile boolean initialized = false;
-    private volatile boolean singleAppMode = false;
+    private volatile ScopeMode scopeMode = ScopeMode.ALL;
     private volatile String targetPackage = "";
+    private volatile boolean blockKnownDoh = false;
+    private volatile UpstreamDnsResolver.Mode upstreamMode = UpstreamDnsResolver.Mode.PLAIN;
+    private volatile String customDotSpec = "";
 
     private BlocklistEngine() {}
 
@@ -187,8 +213,26 @@ public final class BlocklistEngine {
             String n = normalizeDomain(d);
             if (!n.isEmpty()) userBlocked.add(n);
         }
-        singleAppMode = prefs.getBoolean(KEY_SINGLE_APP_MODE, false);
+        boolean legacySingle = prefs.getBoolean(KEY_SINGLE_APP_MODE, false);
         targetPackage = prefs.getString(KEY_TARGET_PACKAGE, "").trim();
+        String scopeStr = prefs.getString(KEY_SCOPE_MODE, legacySingle ? ScopeMode.ONLY.name() : ScopeMode.ALL.name());
+        try {
+            scopeMode = ScopeMode.valueOf(scopeStr);
+        } catch (IllegalArgumentException e) {
+            scopeMode = ScopeMode.ALL;
+        }
+        excludedPackages.clear();
+        for (String p : prefs.getStringSet(KEY_EXCLUDED_PACKAGES, Collections.emptySet())) {
+            String cp = p.trim();
+            if (!cp.isEmpty()) excludedPackages.add(cp);
+        }
+        disabledCategories.clear();
+        for (String c : prefs.getStringSet(KEY_DISABLED_CATEGORIES, Collections.emptySet())) {
+            disabledCategories.add(normalizeCategory(c));
+        }
+        blockKnownDoh = prefs.getBoolean(KEY_BLOCK_KNOWN_DOH, false);
+        upstreamMode = UpstreamDnsResolver.Mode.fromName(prefs.getString(KEY_UPSTREAM_MODE, UpstreamDnsResolver.Mode.PLAIN.name()));
+        customDotSpec = prefs.getString(KEY_CUSTOM_DOT, "").trim();
         initialized = true;
     }
 
@@ -395,6 +439,13 @@ public final class BlocklistEngine {
         if (customMatched != null) {
             return MatchResult.customBlocked(customMatched);
         }
+        if (blockKnownDoh) {
+            String dohMatched = findMatchedSuffix(domain, KNOWN_DOH_DOMAINS);
+            if (dohMatched != null) {
+                return MatchResult.ruleBlocked(
+                        new RuleEntry("doh-guard", dohMatched, "DoH Bypass", CAT_TRACKER, "global"));
+            }
+        }
         Map<String, RuleEntry> table = activeSnapshot.byDomain;
         if (table.isEmpty()) {
             return MatchResult.allowed();
@@ -403,6 +454,9 @@ public final class BlocklistEngine {
         while (true) {
             RuleEntry entry = table.get(current);
             if (entry != null) {
+                if (disabledCategories.contains(entry.category)) {
+                    return MatchResult.allowed();
+                }
                 return MatchResult.ruleBlocked(entry);
             }
             int dot = current.indexOf('.');
@@ -511,24 +565,148 @@ public final class BlocklistEngine {
         }
     }
 
+    public ScopeMode getScopeMode() {
+        if (scopeMode == ScopeMode.ONLY && targetPackage.isEmpty()) return ScopeMode.ALL;
+        return scopeMode;
+    }
+
     public boolean isSingleAppMode() {
-        return singleAppMode && !targetPackage.isEmpty();
+        return getScopeMode() == ScopeMode.ONLY;
     }
 
     public String getTargetPackage() {
         return targetPackage;
     }
 
+    public Set<String> getExcludedPackagesSnapshot() {
+        return new HashSet<>(excludedPackages);
+    }
+
     public void setSingleAppTarget(Context context, boolean enabled, String pkg) {
         String cleanPkg = (pkg == null) ? "" : pkg.trim();
         this.targetPackage = cleanPkg;
-        this.singleAppMode = enabled && !cleanPkg.isEmpty();
+        this.scopeMode = (enabled && !cleanPkg.isEmpty()) ? ScopeMode.ONLY : ScopeMode.ALL;
+        persistScope(context);
+    }
+
+    public void setExcludePackages(Context context, Set<String> pkgs) {
+        excludedPackages.clear();
+        if (pkgs != null) {
+            for (String p : pkgs) {
+                String cp = (p == null) ? "" : p.trim();
+                if (!cp.isEmpty() && cp.contains(".")) excludedPackages.add(cp);
+            }
+        }
+        scopeMode = excludedPackages.isEmpty() ? ScopeMode.ALL : ScopeMode.EXCLUDE;
+        persistScope(context);
+    }
+
+    private void persistScope(Context context) {
+        if (context == null) return;
         SharedPreferences prefs = context.getApplicationContext()
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         prefs.edit()
-                .putBoolean(KEY_SINGLE_APP_MODE, this.singleAppMode)
-                .putString(KEY_TARGET_PACKAGE, this.targetPackage)
+                .putString(KEY_SCOPE_MODE, scopeMode.name())
+                .putBoolean(KEY_SINGLE_APP_MODE, scopeMode == ScopeMode.ONLY)
+                .putString(KEY_TARGET_PACKAGE, targetPackage)
+                .putStringSet(KEY_EXCLUDED_PACKAGES, new HashSet<>(excludedPackages))
                 .apply();
+    }
+
+    public boolean isCategoryEnabled(String category) {
+        return !disabledCategories.contains(normalizeCategory(category));
+    }
+
+    public void setCategoryEnabled(Context context, String category, boolean enabled) {
+        String cat = normalizeCategory(category);
+        if (enabled) disabledCategories.remove(cat);
+        else disabledCategories.add(cat);
+        if (context != null) {
+            SharedPreferences prefs = context.getApplicationContext()
+                    .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            prefs.edit().putStringSet(KEY_DISABLED_CATEGORIES, new HashSet<>(disabledCategories)).apply();
+        }
+        notifyRulesChanged();
+    }
+
+    public boolean isBlockKnownDoh() {
+        return blockKnownDoh;
+    }
+
+    public void setBlockKnownDoh(Context context, boolean enabled) {
+        this.blockKnownDoh = enabled;
+        if (context != null) {
+            SharedPreferences prefs = context.getApplicationContext()
+                    .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            prefs.edit().putBoolean(KEY_BLOCK_KNOWN_DOH, enabled).apply();
+        }
+        notifyRulesChanged();
+    }
+
+    public UpstreamDnsResolver.Mode getUpstreamMode() {
+        return upstreamMode;
+    }
+
+    public String getCustomDotSpec() {
+        return customDotSpec;
+    }
+
+    public void setUpstreamConfig(Context context, UpstreamDnsResolver.Mode mode, String customSpec) {
+        this.upstreamMode = (mode != null) ? mode : UpstreamDnsResolver.Mode.PLAIN;
+        this.customDotSpec = (customSpec != null) ? customSpec.trim() : "";
+        if (context != null) {
+            SharedPreferences prefs = context.getApplicationContext()
+                    .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            prefs.edit()
+                    .putString(KEY_UPSTREAM_MODE, this.upstreamMode.name())
+                    .putString(KEY_CUSTOM_DOT, this.customDotSpec)
+                    .apply();
+        }
+        notifyRulesChanged();
+    }
+
+    public String exportUserListsText() {
+        StringBuilder sb = new StringBuilder("# AdShield Custom Rules\n");
+        java.util.List<String> allows = new java.util.ArrayList<>(userAllowed);
+        java.util.Collections.sort(allows);
+        for (String d : allows) sb.append("ALLOW ").append(d).append('\n');
+        java.util.List<String> blocks = new java.util.ArrayList<>(userBlocked);
+        java.util.Collections.sort(blocks);
+        for (String d : blocks) sb.append("BLOCK ").append(d).append('\n');
+        return sb.toString();
+    }
+
+    /**
+     * Imports user-initiated ALLOW/BLOCK lines with strict domain validation; returns imported count.
+     */
+    public int importUserListsText(Context context, String text) {
+        if (text == null || text.trim().isEmpty()) return 0;
+        int imported = 0;
+        for (String raw : text.split("\\r?\\n")) {
+            String line = raw.trim();
+            if (line.isEmpty() || line.startsWith("#")) continue;
+            String upper = line.toUpperCase(Locale.US);
+            if (upper.startsWith("ALLOW ")) {
+                String dom = normalizeDomain(line.substring(6));
+                if (isValidDomain(dom)) {
+                    userBlocked.remove(dom);
+                    userAllowed.add(dom);
+                    imported++;
+                }
+            } else if (upper.startsWith("BLOCK ")) {
+                String dom = normalizeDomain(line.substring(6));
+                if (isValidDomain(dom)) {
+                    userAllowed.remove(dom);
+                    userBlocked.add(dom);
+                    imported++;
+                }
+            }
+        }
+        if (imported > 0) {
+            persistUserLists(context);
+            notifyRulesChanged();
+        }
+        return imported;
     }
 
     public int getActiveRuleCount() {
