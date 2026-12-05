@@ -42,16 +42,16 @@ public final class DonutChartView extends View {
         arcPaint.setStrokeCap(Paint.Cap.BUTT);
 
         emptyRingPaint.setStyle(Paint.Style.STROKE);
-        emptyRingPaint.setColor(0xFF1F2B3E);
+        emptyRingPaint.setColor(UiPalette.HAIRLINE);
 
-        centerValPaint.setColor(0xFFF8FAFC);
+        centerValPaint.setColor(UiPalette.TEXT_PRIMARY);
         centerValPaint.setTextAlign(Paint.Align.CENTER);
         centerValPaint.setTypeface(Typeface.DEFAULT_BOLD);
-        centerValPaint.setTextSize(20f * d);
+        centerValPaint.setTextSize(22f * d);
 
-        centerSubPaint.setColor(0xFF94A3B8);
+        centerSubPaint.setColor(UiPalette.TEXT_SECONDARY);
         centerSubPaint.setTextAlign(Paint.Align.CENTER);
-        centerSubPaint.setTextSize(11f * d);
+        centerSubPaint.setTextSize(12f * d);
 
         setFocusable(true);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);

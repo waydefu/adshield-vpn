@@ -8,23 +8,26 @@ import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PersistableBundle;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.text.InputType;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.TextUtils;
+import android.text.style.ForegroundColorSpan;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
-import android.widget.FrameLayout;
-import android.widget.ImageView;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -39,7 +42,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Clean AMOLED dark-mode dashboard for AdShield local DNS ad-blocker.
+ * AMOLED dark-mode dashboard for AdShield local DNS ad-blocker (bottom tabs: core / analytics / settings).
  */
 public final class MainActivity extends Activity implements VpnStateStore.Listener {
 
@@ -47,25 +50,8 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
     private static final int REQ_VPN = 1001;
     private static final int REQ_NOTIF = 1002;
 
-    // Color palette (AMOLED Obsidian + Emerald Shield)
-    private static final int C_BG = 0xFF0B0F17;
-    private static final int C_CARD = 0xFF131A26;
-    private static final int C_CARD_BORDER = 0xFF1F2B3E;
-    private static final int C_TEXT_PRIMARY = 0xFFF8FAFC;
-    private static final int C_TEXT_SECONDARY = 0xFF94A3B8;
-    private static final int C_TEXT_MUTED = 0xFF64748B;
-    private static final int C_EMERALD = 0xFF10B981;
-    private static final int C_EMERALD_GLOW = 0x2910B981;
-    private static final int C_EMERALD_DARK = 0xFF0C2A22;
-    private static final int C_AMBER = 0xFFF59E0B;
-    private static final int C_AMBER_BG = 0xFF2B2110;
-    private static final int C_CORAL = 0xFFF43F5E;
-    private static final int C_CORAL_BG = 0xFF2B141E;
-    private static final int C_SLATE_BTN = 0xFF1B2433;
-    private static final int C_SLATE_RING = 0xFF273449;
-
     private enum LogFilter { ALL, BLOCKED, ALLOWED }
-    private enum ActiveTab { HOME, STATS }
+    private enum ActiveTab { HOME, STATS, SETTINGS }
     private enum RankMode { DOMAINS, PROVIDERS, RULES }
 
     private LogFilter currentFilter = LogFilter.ALL;
@@ -77,15 +63,16 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
 
     private final SimpleDateFormat timeFmt = new SimpleDateFormat("HH:mm:ss", Locale.US);
 
+    private ScrollView scroll;
     private TextView statusPill;
     private TextView tabHomeBtn;
     private TextView tabStatsBtn;
+    private TextView tabSettingsBtn;
     private LinearLayout homeSection;
     private LinearLayout statsSection;
+    private LinearLayout settingsSection;
 
-    private FrameLayout powerOuterRing;
-    private FrameLayout powerCircle;
-    private ImageView powerIcon;
+    private CoreStaticView core;
     private TextView heroHeadline;
     private TextView heroSubline;
     private TextView pauseActionBtn;
@@ -93,10 +80,9 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
     private TextView statBlockedValue;
     private TextView statAllowedValue;
     private TextView statRatioValue;
-    private TextView statMetaNote;
+    private String statMetaFull = "";
 
     private TextView privateDnsWarning;
-    private Switch singleAppSwitch;
     private TextView modeSubtitle;
     private TextView rulesCountSubtitle;
     private TextView privacySubtitle;
@@ -132,6 +118,18 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
     private TextView statsEmptyLogText;
 
     private boolean suppressSwitchCallback = false;
+
+    // Live-log freeze: do not rebuild rows while the finger is down or just lifted.
+    private boolean logTouchActive;
+    private long logFreezeUntilMs;
+    private boolean logRefreshPending;
+    private final Runnable unfreezeLogs = () -> {
+        if (logRefreshPending
+                && !LogRenderGate.shouldDefer(logTouchActive, SystemClock.uptimeMillis(), logFreezeUntilMs)) {
+            logRefreshPending = false;
+            refreshUi();
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -187,7 +185,26 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
     protected void onStop() {
         VpnStateStore.getInstance().removeListener(this);
         VpnStateStore.getInstance().flushHistoryAsync();
+        if (scroll != null) scroll.removeCallbacks(unfreezeLogs);
+        logTouchActive = false;
         super.onStop();
+    }
+
+    // Activity level: a clickable log row consumes ACTION_DOWN, so a ScrollView listener never sees the tap.
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        int a = ev.getActionMasked();
+        if (a == MotionEvent.ACTION_DOWN) {
+            logTouchActive = true;
+        } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+            logTouchActive = false;
+            logFreezeUntilMs = SystemClock.uptimeMillis() + 1500;
+            if (scroll != null) {
+                scroll.removeCallbacks(unfreezeLogs);
+                scroll.postDelayed(unfreezeLogs, 1600);
+            }
+        }
+        return super.dispatchTouchEvent(ev);
     }
 
     @Override
@@ -233,15 +250,20 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
     }
 
     private void buildUi() {
-        ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(C_BG);
-        scroll.setFitsSystemWindows(true);
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.VERTICAL);
+        outer.setBackgroundColor(UiPalette.BG);
+        outer.setFitsSystemWindows(true);
+
+        scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        outer.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(20), dp(18), dp(20), dp(28));
+        root.setPadding(dp(20), dp(18), dp(20), dp(24));
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -255,43 +277,32 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         titleCol.setOrientation(LinearLayout.VERTICAL);
         TextView appTitle = new TextView(this);
         appTitle.setText("AdShield");
-        appTitle.setTextColor(C_TEXT_PRIMARY);
-        appTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
+        appTitle.setTextColor(UiPalette.TEXT_PRIMARY);
+        appTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
         appTitle.setTypeface(Typeface.DEFAULT_BOLD);
         titleCol.addView(appTitle);
 
         TextView appSub = new TextView(this);
         appSub.setText("本機低耗電 DNS 廣告攔截");
-        appSub.setTextColor(C_TEXT_SECONDARY);
+        appSub.setTextColor(UiPalette.TEXT_SECONDARY);
         appSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         titleCol.addView(appSub);
         header.addView(titleCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         statusPill = new TextView(this);
         statusPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        statusPill.setTypeface(Typeface.DEFAULT_BOLD);
         statusPill.setPadding(dp(12), dp(6), dp(12), dp(6));
         header.addView(statusPill);
 
-        // Top 2-Tab Navigation Switcher (Home / Stats)
-        LinearLayout tabBar = new LinearLayout(this);
-        tabBar.setOrientation(LinearLayout.HORIZONTAL);
-        tabBar.setPadding(dp(4), dp(4), dp(4), dp(4));
-        tabBar.setBackground(roundRect(C_CARD, C_CARD_BORDER, dp(14), dp(1)));
-        root.addView(tabBar, lpMatchWrap(0, 0, 0, dp(14)));
-
-        tabHomeBtn = makeNavTab("防護總覽", ActiveTab.HOME);
-        tabStatsBtn = makeNavTab("統計分析", ActiveTab.STATS);
-        tabBar.addView(tabHomeBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        tabBar.addView(tabStatsBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        // Private DNS warning (shown only when Android Private DNS hostname overrides VPN DNS)
+        // Private DNS warning (shown on every tab when Android Private DNS hostname overrides VPN DNS)
         privateDnsWarning = new TextView(this);
         privateDnsWarning.setText("偵測到系統「私人 DNS」已開啟，會繞過本機 VPN 過濾。請在系統設定將私人 DNS 設為「關閉」（點此查看限制說明）。");
-        privateDnsWarning.setTextColor(C_AMBER);
+        privateDnsWarning.setTextColor(UiPalette.PAUSED);
         privateDnsWarning.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         privateDnsWarning.setPadding(dp(14), dp(10), dp(14), dp(10));
-        privateDnsWarning.setBackground(roundRect(C_AMBER_BG, C_AMBER, dp(12), dp(1)));
+        privateDnsWarning.setMinimumHeight(dp(48));
+        privateDnsWarning.setGravity(Gravity.CENTER_VERTICAL);
+        privateDnsWarning.setBackground(roundRect(UiPalette.PAUSED_BG, UiPalette.PAUSED, dp(12), dp(1)));
         privateDnsWarning.setVisibility(View.GONE);
         privateDnsWarning.setOnClickListener(v -> showDnsBoundaryInfoDialog());
         root.addView(privateDnsWarning, lpMatchWrap(0, 0, 0, dp(14)));
@@ -300,47 +311,37 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         homeSection.setOrientation(LinearLayout.VERTICAL);
         root.addView(homeSection, lpMatchWrap(0, 0, 0, 0));
 
-        // 2. Hero Power Shield Card
-        LinearLayout heroCard = makeCard();
-        heroCard.setGravity(Gravity.CENTER_HORIZONTAL);
-        heroCard.setPadding(dp(20), dp(26), dp(20), dp(22));
-        homeSection.addView(heroCard, lpMatchWrap(0, 0, 0, dp(14)));
+        // 2. Hero core (no card, sits on the background)
+        LinearLayout hero = new LinearLayout(this);
+        hero.setOrientation(LinearLayout.VERTICAL);
+        hero.setGravity(Gravity.CENTER_HORIZONTAL);
+        hero.setPadding(0, dp(4), 0, dp(12));
+        homeSection.addView(hero, lpMatchWrap(0, 0, 0, dp(10)));
 
-        powerOuterRing = new FrameLayout(this);
-        LinearLayout.LayoutParams outerLp = new LinearLayout.LayoutParams(dp(148), dp(148));
-        outerLp.gravity = Gravity.CENTER_HORIZONTAL;
-        heroCard.addView(powerOuterRing, outerLp);
-
-        powerCircle = new FrameLayout(this);
-        FrameLayout.LayoutParams innerLp = new FrameLayout.LayoutParams(dp(116), dp(116));
-        innerLp.gravity = Gravity.CENTER;
-        powerOuterRing.addView(powerCircle, innerLp);
-
-        powerIcon = new ImageView(this);
-        powerIcon.setImageResource(R.drawable.ic_power);
-        FrameLayout.LayoutParams iconLp = new FrameLayout.LayoutParams(dp(46), dp(46));
-        iconLp.gravity = Gravity.CENTER;
-        powerCircle.addView(powerIcon, iconLp);
-
-        powerOuterRing.setOnClickListener(v -> toggleVpn());
+        core = new CoreStaticView(this);
+        core.setOnClickListener(v -> toggleVpn());
+        LinearLayout.LayoutParams coreLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        coreLp.gravity = Gravity.CENTER_HORIZONTAL;
+        hero.addView(core, coreLp);
 
         heroHeadline = new TextView(this);
-        heroHeadline.setTextColor(C_TEXT_PRIMARY);
-        heroHeadline.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+        heroHeadline.setTextColor(UiPalette.TEXT_PRIMARY);
+        heroHeadline.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         heroHeadline.setTypeface(Typeface.DEFAULT_BOLD);
         heroHeadline.setGravity(Gravity.CENTER);
-        heroCard.addView(heroHeadline, lpMatchWrap(0, dp(16), 0, dp(4)));
+        hero.addView(heroHeadline, lpMatchWrap(0, dp(14), 0, dp(4)));
 
         heroSubline = new TextView(this);
-        heroSubline.setTextColor(C_TEXT_SECONDARY);
-        heroSubline.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        heroSubline.setTextColor(UiPalette.TEXT_SECONDARY);
+        heroSubline.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         heroSubline.setGravity(Gravity.CENTER);
-        heroCard.addView(heroSubline, lpMatchWrap(0, 0, 0, dp(14)));
+        hero.addView(heroSubline, lpMatchWrap(0, 0, 0, dp(14)));
 
         pauseActionBtn = new TextView(this);
-        pauseActionBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        pauseActionBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        pauseActionBtn.setPadding(dp(18), dp(9), dp(18), dp(9));
+        pauseActionBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        pauseActionBtn.setPadding(dp(20), 0, dp(20), 0);
+        pauseActionBtn.setMinimumHeight(dp(48));
         pauseActionBtn.setGravity(Gravity.CENTER);
         pauseActionBtn.setOnClickListener(v -> {
             if (!VpnStateStore.getInstance().isRunning()) return;
@@ -355,165 +356,39 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         LinearLayout.LayoutParams pauseLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         pauseLp.gravity = Gravity.CENTER_HORIZONTAL;
-        heroCard.addView(pauseActionBtn, pauseLp);
+        hero.addView(pauseActionBtn, pauseLp);
 
-        // 3. Stats Row (3 compact cards + outcome/granularity note)
-        LinearLayout statsRow = new LinearLayout(this);
-        statsRow.setOrientation(LinearLayout.HORIZONTAL);
-        homeSection.addView(statsRow, lpMatchWrap(0, 0, 0, dp(6)));
+        // 3. Stats bar + metadata link
+        TextView[] bar = addStatBar(homeSection, dp(0));
+        statBlockedValue = bar[0];
+        statAllowedValue = bar[1];
+        statRatioValue = bar[2];
 
-        statBlockedValue = addStatCard(statsRow, "DNS 攔截", C_CORAL, dp(8));
-        statAllowedValue = addStatCard(statsRow, "DNS 放行", C_TEXT_PRIMARY, dp(8));
-        statRatioValue = addStatCard(statsRow, "DNS 攔截比例", C_EMERALD, 0);
+        TextView metaLink = new TextView(this);
+        metaLink.setText("ⓘ 統計口徑與細項");
+        metaLink.setTextColor(UiPalette.TEXT_SECONDARY);
+        metaLink.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        metaLink.setGravity(Gravity.CENTER);
+        metaLink.setMinimumHeight(dp(48));
+        metaLink.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("統計口徑與細項")
+                .setMessage(statMetaFull)
+                .setPositiveButton("知道了", null)
+                .show());
+        homeSection.addView(metaLink, lpMatchWrap(0, 0, 0, dp(8)));
 
-        statMetaNote = new TextView(this);
-        statMetaNote.setTextColor(C_TEXT_MUTED);
-        statMetaNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        statMetaNote.setGravity(Gravity.CENTER_HORIZONTAL);
-        homeSection.addView(statMetaNote, lpMatchWrap(0, 0, 0, dp(14)));
-
-        // 4. Scope & Rules Control Card
-        LinearLayout ctrlCard = makeCard();
-        ctrlCard.setPadding(dp(16), dp(14), dp(16), dp(14));
-        homeSection.addView(ctrlCard, lpMatchWrap(0, 0, 0, dp(14)));
-
-        // Row 1: App Scope control (System-wide / Exclude multi-app / Single-app only)
-        LinearLayout scopeRow = new LinearLayout(this);
-        scopeRow.setOrientation(LinearLayout.HORIZONTAL);
-        scopeRow.setGravity(Gravity.CENTER_VERTICAL);
-        scopeRow.setOnClickListener(v -> showScopeDialog());
-        ctrlCard.addView(scopeRow, lpMatchWrap(0, 0, 0, dp(12)));
-
-        LinearLayout scopeTextCol = new LinearLayout(this);
-        scopeTextCol.setOrientation(LinearLayout.VERTICAL);
-        TextView scopeTitle = new TextView(this);
-        scopeTitle.setText("防護範圍（全機／排除／單 App）");
-        scopeTitle.setTextColor(C_TEXT_PRIMARY);
-        scopeTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        scopeTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        scopeTextCol.addView(scopeTitle);
-
-        modeSubtitle = new TextView(this);
-        modeSubtitle.setTextColor(C_TEXT_SECONDARY);
-        modeSubtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        scopeTextCol.addView(modeSubtitle);
-        scopeRow.addView(scopeTextCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        singleAppSwitch = new Switch(this);
-        singleAppSwitch.setOnCheckedChangeListener((btn, isChecked) -> {
-            if (suppressSwitchCallback) return;
-            BlocklistEngine eng = BlocklistEngine.getInstance();
-            if (isChecked) {
-                if (eng.getTargetPackage().isEmpty()) {
-                    promptTargetPackage();
-                    refreshUi();
-                    return;
-                }
-                eng.setSingleAppTarget(this, true, eng.getTargetPackage());
-            } else {
-                eng.setSingleAppTarget(this, false, eng.getTargetPackage());
-            }
-            AdShieldVpnService.reconfigureIfRunning(this);
-            refreshUi();
-        });
-        scopeRow.addView(singleAppSwitch);
-
-        // Divider
-        View divider = new View(this);
-        divider.setBackgroundColor(C_CARD_BORDER);
-        ctrlCard.addView(divider, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
-
-        // Row 2: Custom Rules Button
-        LinearLayout rulesRow = new LinearLayout(this);
-        rulesRow.setOrientation(LinearLayout.HORIZONTAL);
-        rulesRow.setGravity(Gravity.CENTER_VERTICAL);
-        rulesRow.setPadding(0, dp(12), 0, dp(12));
-        rulesRow.setOnClickListener(v -> showRulesManagerDialog());
-        ctrlCard.addView(rulesRow, lpMatchWrap(0, 0, 0, 0));
-
-        LinearLayout rulesTextCol = new LinearLayout(this);
-        rulesTextCol.setOrientation(LinearLayout.VERTICAL);
-        TextView rulesTitle = new TextView(this);
-        rulesTitle.setText("規則、分類與黑白名單");
-        rulesTitle.setTextColor(C_TEXT_PRIMARY);
-        rulesTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        rulesTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        rulesTextCol.addView(rulesTitle);
-
-        rulesCountSubtitle = new TextView(this);
-        rulesCountSubtitle.setTextColor(C_TEXT_SECONDARY);
-        rulesCountSubtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        rulesTextCol.addView(rulesCountSubtitle);
-        rulesRow.addView(rulesTextCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView manageTag = new TextView(this);
-        manageTag.setText("管理 ›");
-        manageTag.setTextColor(C_EMERALD);
-        manageTag.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        manageTag.setTypeface(Typeface.DEFAULT_BOLD);
-        rulesRow.addView(manageTag);
-
-        // Divider 2
-        View divider2 = new View(this);
-        divider2.setBackgroundColor(C_CARD_BORDER);
-        ctrlCard.addView(divider2, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
-
-        // Row 3: Upstream Encrypted DNS & Privacy
-        LinearLayout privRow = new LinearLayout(this);
-        privRow.setOrientation(LinearLayout.HORIZONTAL);
-        privRow.setGravity(Gravity.CENTER_VERTICAL);
-        privRow.setPadding(0, dp(12), 0, 0);
-        privRow.setOnClickListener(v -> showPrivacyUpstreamDialog());
-        ctrlCard.addView(privRow, lpMatchWrap(0, 0, 0, 0));
-
-        LinearLayout privTextCol = new LinearLayout(this);
-        privTextCol.setOrientation(LinearLayout.VERTICAL);
-        TextView privTitle = new TextView(this);
-        privTitle.setText("加密上游 DNS 與隱私設定");
-        privTitle.setTextColor(C_TEXT_PRIMARY);
-        privTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        privTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        privTextCol.addView(privTitle);
-
-        privacySubtitle = new TextView(this);
-        privacySubtitle.setTextColor(C_TEXT_SECONDARY);
-        privacySubtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        privTextCol.addView(privacySubtitle);
-        privRow.addView(privTextCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView privTag = new TextView(this);
-        privTag.setText("設定 ›");
-        privTag.setTextColor(C_EMERALD);
-        privTag.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        privTag.setTypeface(Typeface.DEFAULT_BOLD);
-        privRow.addView(privTag);
-
-        // 5. Live DNS Log Card
+        // 4. Live DNS Log Card
         LinearLayout logCard = makeCard();
         logCard.setPadding(dp(16), dp(14), dp(16), dp(14));
         homeSection.addView(logCard, lpMatchWrap(0, 0, 0, 0));
 
-        LinearLayout logHeader = new LinearLayout(this);
-        logHeader.setOrientation(LinearLayout.HORIZONTAL);
-        logHeader.setGravity(Gravity.CENTER_VERTICAL);
-        logCard.addView(logHeader, lpMatchWrap(0, 0, 0, dp(10)));
-
         TextView logTitle = new TextView(this);
         logTitle.setText("即時 DNS 紀錄");
-        logTitle.setTextColor(C_TEXT_PRIMARY);
-        logTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+        logTitle.setTextColor(UiPalette.TEXT_PRIMARY);
+        logTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
         logTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        logHeader.addView(logTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        logCard.addView(logTitle, lpMatchWrap(0, 0, 0, dp(10)));
 
-        TextView clearBtn = new TextView(this);
-        clearBtn.setText("清除");
-        clearBtn.setTextColor(C_TEXT_SECONDARY);
-        clearBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        clearBtn.setPadding(dp(10), dp(4), dp(4), dp(4));
-        clearBtn.setOnClickListener(v -> VpnStateStore.getInstance().clearLogs());
-        logHeader.addView(clearBtn);
-
-        // Filter Chips
         LinearLayout chipRow = new LinearLayout(this);
         chipRow.setOrientation(LinearLayout.HORIZONTAL);
         logCard.addView(chipRow, lpMatchWrap(0, 0, 0, dp(10)));
@@ -527,8 +402,8 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
 
         TextView tapHint = new TextView(this);
         tapHint.setText("點任一網域可快速加入白名單（放行）或黑名單（攔截）");
-        tapHint.setTextColor(C_TEXT_MUTED);
-        tapHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        tapHint.setTextColor(UiPalette.TEXT_MUTED);
+        tapHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         logCard.addView(tapHint, lpMatchWrap(0, 0, 0, dp(8)));
 
         logContainer = new LinearLayout(this);
@@ -537,43 +412,169 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
 
         emptyLogText = new TextView(this);
         emptyLogText.setText("開啟保護後，這裡會即時顯示過濾的網域請求");
-        emptyLogText.setTextColor(C_TEXT_MUTED);
-        emptyLogText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        emptyLogText.setTextColor(UiPalette.TEXT_MUTED);
+        emptyLogText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         emptyLogText.setGravity(Gravity.CENTER);
         emptyLogText.setPadding(0, dp(22), 0, dp(22));
         logCard.addView(emptyLogText);
 
-        // Build Stats Tab Section (native Canvas charts, Top-10, trends, filters)
+        // Stats Tab Section (native Canvas charts, Top-10, trends, filters)
         statsSection = new LinearLayout(this);
         statsSection.setOrientation(LinearLayout.VERTICAL);
         statsSection.setVisibility(View.GONE);
         root.addView(statsSection, lpMatchWrap(0, 0, 0, 0));
         buildStatsSection();
 
-        setContentView(scroll);
+        // Settings Tab Section
+        settingsSection = new LinearLayout(this);
+        settingsSection.setOrientation(LinearLayout.VERTICAL);
+        settingsSection.setVisibility(View.GONE);
+        root.addView(settingsSection, lpMatchWrap(0, 0, 0, 0));
+        buildSettingsSection();
+
+        // Bottom tab bar
+        View tabLine = new View(this);
+        tabLine.setBackgroundColor(UiPalette.HAIRLINE);
+        outer.addView(tabLine, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+
+        LinearLayout tabBar = new LinearLayout(this);
+        tabBar.setOrientation(LinearLayout.HORIZONTAL);
+        tabBar.setBackgroundColor(UiPalette.SURFACE);
+        outer.addView(tabBar, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        tabHomeBtn = makeNavTab("核心", ActiveTab.HOME);
+        tabStatsBtn = makeNavTab("分析", ActiveTab.STATS);
+        tabSettingsBtn = makeNavTab("設定", ActiveTab.SETTINGS);
+        tabBar.addView(tabHomeBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        tabBar.addView(tabStatsBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        tabBar.addView(tabSettingsBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        setContentView(outer);
+    }
+
+    private void buildSettingsSection() {
+        LinearLayout card = makeCard();
+        card.setPadding(dp(16), dp(4), dp(16), dp(4));
+        settingsSection.addView(card, lpMatchWrap(0, 0, 0, 0));
+
+        modeSubtitle = new TextView(this);
+        card.addView(makeSettingRow("防護範圍", modeSubtitle, makeTag("變更 ›"), v -> showScopeDialog()));
+        card.addView(hairline());
+
+        rulesCountSubtitle = new TextView(this);
+        card.addView(makeSettingRow("規則、分類與黑白名單", rulesCountSubtitle, makeTag("管理 ›"),
+                v -> showRulesManagerDialog()));
+        card.addView(hairline());
+
+        privacySubtitle = new TextView(this);
+        card.addView(makeSettingRow("加密上游 DNS 與隱私設定", privacySubtitle, makeTag("設定 ›"),
+                v -> showPrivacyUpstreamDialog()));
+        card.addView(hairline());
+
+        loggingToggleSwitch = new Switch(this);
+        loggingToggleSwitch.setContentDescription("本機紀錄與歷史統計");
+        loggingToggleSwitch.setOnCheckedChangeListener((btn, checked) -> {
+            if (suppressSwitchCallback) return;
+            VpnStateStore.getInstance().setLoggingEnabled(this, checked);
+            refreshUi();
+        });
+        card.addView(makeSettingRow("本機紀錄與歷史統計", null, loggingToggleSwitch,
+                v -> loggingToggleSwitch.toggle()));
+    }
+
+    private TextView makeTag(String text) {
+        TextView tag = new TextView(this);
+        tag.setText(text);
+        tag.setTextColor(UiPalette.BRAND);
+        tag.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        tag.setPadding(dp(8), 0, 0, 0);
+        return tag;
+    }
+
+    private View hairline() {
+        View v = new View(this);
+        v.setBackgroundColor(UiPalette.HAIRLINE);
+        v.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
+        return v;
+    }
+
+    private LinearLayout makeSettingRow(String title, TextView subtitle, View trailing, View.OnClickListener click) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(56));
+        row.setPadding(0, dp(8), 0, dp(8));
+        row.setOnClickListener(click);
+
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        TextView t = new TextView(this);
+        t.setText(title);
+        t.setTextColor(UiPalette.TEXT_PRIMARY);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        col.addView(t);
+        if (subtitle != null) {
+            subtitle.setTextColor(UiPalette.TEXT_SECONDARY);
+            subtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            col.addView(subtitle);
+        }
+        row.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(trailing);
+        return row;
     }
 
     private TextView makeNavTab(String label, ActiveTab tab) {
         TextView tv = new TextView(this);
         tv.setText(label);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         tv.setGravity(Gravity.CENTER);
-        tv.setPadding(dp(10), dp(9), dp(10), dp(9));
+        tv.setMinimumHeight(dp(56));
         tv.setOnClickListener(v -> {
             if (activeTab != tab) {
                 activeTab = tab;
-                refreshUi();
+                scroll.scrollTo(0, 0);
+                scroll.fling(0); // stops an in-flight fling that would drag the new tab back down
+                refreshUi(true);
             }
         });
         return tv;
     }
 
+    private LinearLayout statsCard() {
+        LinearLayout c = makeCard();
+        c.setPadding(dp(16), dp(14), dp(16), dp(14));
+        return c;
+    }
+
+    private TextView cardTitle(String text) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextColor(UiPalette.TEXT_PRIMARY);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        return t;
+    }
+
+    private TextView cardCaption(String text) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextColor(UiPalette.TEXT_SECONDARY);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        return t;
+    }
+
     private void buildStatsSection() {
-        // Range chips
+        // Range chips (horizontally scrollable so four 48dp chips never wrap on narrow screens)
+        HorizontalScrollView rangeScroll = new HorizontalScrollView(this);
+        rangeScroll.setHorizontalScrollBarEnabled(false);
+        rangeScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        rangeScroll.setHorizontalFadingEdgeEnabled(true); // hints that clipped chips can scroll
+        rangeScroll.setFadingEdgeLength(dp(24));
         LinearLayout rangeRow = new LinearLayout(this);
         rangeRow.setOrientation(LinearLayout.HORIZONTAL);
-        statsSection.addView(rangeRow, lpMatchWrap(0, 0, 0, dp(12)));
+        rangeScroll.addView(rangeRow, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        statsSection.addView(rangeScroll, lpMatchWrap(0, 0, 0, dp(8)));
 
         rangeTodayChip = makeRangeChip("今日", StatsHistoryStore.Range.TODAY);
         range7dChip = makeRangeChip("近 7 日", StatsHistoryStore.Range.LAST_7_DAYS);
@@ -585,31 +586,22 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         rangeRow.addView(rangeAllChip, lpWrap(0, 0, 0, 0));
 
         // Summary strip
-        LinearLayout sumRow = new LinearLayout(this);
-        sumRow.setOrientation(LinearLayout.HORIZONTAL);
-        statsSection.addView(sumRow, lpMatchWrap(0, 0, 0, dp(6)));
-
-        statsBlockedVal = addStatCard(sumRow, "DNS 攔截", C_CORAL, dp(8));
-        statsAllowedVal = addStatCard(sumRow, "DNS 放行", C_TEXT_PRIMARY, dp(8));
-        statsRatioVal = addStatCard(sumRow, "DNS 攔截比例", C_EMERALD, 0);
+        TextView[] bar = addStatBar(statsSection, 0);
+        statsBlockedVal = bar[0];
+        statsAllowedVal = bar[1];
+        statsRatioVal = bar[2];
 
         statsSubNote = new TextView(this);
-        statsSubNote.setTextColor(C_TEXT_MUTED);
-        statsSubNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        statsSubNote.setTextColor(UiPalette.TEXT_MUTED);
+        statsSubNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         statsSubNote.setGravity(Gravity.CENTER_HORIZONTAL);
-        statsSection.addView(statsSubNote, lpMatchWrap(0, 0, 0, dp(14)));
+        statsSection.addView(statsSubNote, lpMatchWrap(0, dp(6), 0, dp(14)));
 
         // Provider Donut Card
-        LinearLayout provCard = makeCard();
-        provCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+        LinearLayout provCard = statsCard();
         statsSection.addView(provCard, lpMatchWrap(0, 0, 0, dp(14)));
-
-        TextView provTitle = new TextView(this);
-        provTitle.setText("廣告聯盟／服務供應商分布（點選可篩選）");
-        provTitle.setTextColor(C_TEXT_PRIMARY);
-        provTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        provTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        provCard.addView(provTitle, lpMatchWrap(0, 0, 0, dp(10)));
+        provCard.addView(cardTitle("供應商分布"), lpMatchWrap(0, 0, 0, 0));
+        provCard.addView(cardCaption("廣告聯盟／服務供應商 · 點選可篩選"), lpMatchWrap(0, 0, 0, dp(10)));
 
         LinearLayout provBody = new LinearLayout(this);
         provBody.setOrientation(LinearLayout.HORIZONTAL);
@@ -620,7 +612,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         providerDonut.setOnSliceClickListener(slice -> {
             if (StatsHistoryStore.BUCKET_OTHER.equals(slice.key)) return;
             filterProvider = slice.key.equals(filterProvider) ? null : slice.key;
-            refreshUi();
+            refreshUi(true);
         });
         provBody.addView(providerDonut, lpWrap(0, 0, dp(12), 0));
 
@@ -629,16 +621,10 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         provBody.addView(providerLegend, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         // Category Donut Card
-        LinearLayout catCard = makeCard();
-        catCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+        LinearLayout catCard = statsCard();
         statsSection.addView(catCard, lpMatchWrap(0, 0, 0, dp(14)));
-
-        TextView catTitle = new TextView(this);
-        catTitle.setText("攔截分類分布（廣告／追蹤／分析／系統廣告）");
-        catTitle.setTextColor(C_TEXT_PRIMARY);
-        catTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        catTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        catCard.addView(catTitle, lpMatchWrap(0, 0, 0, dp(10)));
+        catCard.addView(cardTitle("攔截分類分布"), lpMatchWrap(0, 0, 0, 0));
+        catCard.addView(cardCaption("廣告／追蹤／分析／系統廣告 · 點選可篩選"), lpMatchWrap(0, 0, 0, dp(10)));
 
         LinearLayout catBody = new LinearLayout(this);
         catBody.setOrientation(LinearLayout.HORIZONTAL);
@@ -648,7 +634,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         categoryDonut = new DonutChartView(this);
         categoryDonut.setOnSliceClickListener(slice -> {
             filterCategory = slice.key.equals(filterCategory) ? null : slice.key;
-            refreshUi();
+            refreshUi(true);
         });
         catBody.addView(categoryDonut, lpWrap(0, 0, dp(12), 0));
 
@@ -657,14 +643,10 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         catBody.addView(categoryLegend, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         // Trend Card
-        LinearLayout trendCard = makeCard();
-        trendCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+        LinearLayout trendCard = statsCard();
         statsSection.addView(trendCard, lpMatchWrap(0, 0, 0, dp(14)));
 
-        trendTitleText = new TextView(this);
-        trendTitleText.setTextColor(C_TEXT_PRIMARY);
-        trendTitleText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        trendTitleText.setTypeface(Typeface.DEFAULT_BOLD);
+        trendTitleText = cardTitle("");
         trendCard.addView(trendTitleText, lpMatchWrap(0, 0, 0, dp(8)));
 
         trendChart = new TrendBarChartView(this);
@@ -672,22 +654,18 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(132)));
 
         TextView trendLegend = new TextView(this);
-        trendLegend.setText("■ 紅：DNS 攔截   ■ 灰藍：DNS 放行");
-        trendLegend.setTextColor(C_TEXT_MUTED);
-        trendLegend.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        SpannableString legend = new SpannableString("■ 攔截　■ 放行");
+        legend.setSpan(new ForegroundColorSpan(UiPalette.BLOCKED), 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        legend.setSpan(new ForegroundColorSpan(UiPalette.ALLOWED), 5, 6, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        trendLegend.setText(legend);
+        trendLegend.setTextColor(UiPalette.TEXT_SECONDARY);
+        trendLegend.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         trendCard.addView(trendLegend, lpMatchWrap(0, dp(6), 0, 0));
 
         // Top-10 Rankings Card
-        LinearLayout rankCard = makeCard();
-        rankCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+        LinearLayout rankCard = statsCard();
         statsSection.addView(rankCard, lpMatchWrap(0, 0, 0, dp(14)));
-
-        TextView rankTitle = new TextView(this);
-        rankTitle.setText("Top 10 攔截排行");
-        rankTitle.setTextColor(C_TEXT_PRIMARY);
-        rankTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        rankTitle.setTypeface(Typeface.DEFAULT_BOLD);
-        rankCard.addView(rankTitle, lpMatchWrap(0, 0, 0, dp(10)));
+        rankCard.addView(cardTitle("Top 10 攔截排行"), lpMatchWrap(0, 0, 0, dp(10)));
 
         LinearLayout rankChips = new LinearLayout(this);
         rankChips.setOrientation(LinearLayout.HORIZONTAL);
@@ -704,30 +682,9 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         rankContainer.setOrientation(LinearLayout.VERTICAL);
         rankCard.addView(rankContainer, lpMatchWrap(0, 0, 0, 0));
 
-        // Stats Controls & Filtered Recent Queries Card (up to 150)
-        LinearLayout statsLogCard = makeCard();
-        statsLogCard.setPadding(dp(16), dp(14), dp(16), dp(14));
+        // Filtered Recent Queries Card (up to 150)
+        LinearLayout statsLogCard = statsCard();
         statsSection.addView(statsLogCard, lpMatchWrap(0, 0, 0, 0));
-
-        LinearLayout logToggleRow = new LinearLayout(this);
-        logToggleRow.setOrientation(LinearLayout.HORIZONTAL);
-        logToggleRow.setGravity(Gravity.CENTER_VERTICAL);
-        statsLogCard.addView(logToggleRow, lpMatchWrap(0, 0, 0, dp(10)));
-
-        TextView logToggleLabel = new TextView(this);
-        logToggleLabel.setText("本機紀錄與歷史統計");
-        logToggleLabel.setTextColor(C_TEXT_PRIMARY);
-        logToggleLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        logToggleLabel.setTypeface(Typeface.DEFAULT_BOLD);
-        logToggleRow.addView(logToggleLabel, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        loggingToggleSwitch = new Switch(this);
-        loggingToggleSwitch.setOnCheckedChangeListener((btn, checked) -> {
-            if (suppressSwitchCallback) return;
-            VpnStateStore.getInstance().setLoggingEnabled(this, checked);
-            refreshUi();
-        });
-        logToggleRow.addView(loggingToggleSwitch);
 
         LinearLayout statsLogHdr = new LinearLayout(this);
         statsLogHdr.setOrientation(LinearLayout.HORIZONTAL);
@@ -736,28 +693,40 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
 
         TextView slTitle = new TextView(this);
         slTitle.setText("最近查詢（最多 150 筆，點選設定黑白名單）");
-        slTitle.setTextColor(C_TEXT_SECONDARY);
+        slTitle.setTextColor(UiPalette.TEXT_SECONDARY);
         slTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         statsLogHdr.addView(slTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         TextView statsClearBtn = new TextView(this);
-        statsClearBtn.setText("清除統計");
-        statsClearBtn.setTextColor(C_CORAL);
-        statsClearBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        statsClearBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        statsClearBtn.setOnClickListener(v -> VpnStateStore.getInstance().clearLogs());
+        statsClearBtn.setText("清除紀錄與統計");
+        statsClearBtn.setTextColor(UiPalette.BLOCKED);
+        statsClearBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        statsClearBtn.setGravity(Gravity.CENTER_VERTICAL);
+        statsClearBtn.setMinimumHeight(dp(48));
+        statsClearBtn.setPadding(dp(10), 0, 0, 0);
+        statsClearBtn.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("清除紀錄與統計？")
+                .setMessage("將清除即時紀錄、所有計數與歷史統計，無法復原。")
+                .setPositiveButton("清除", (d, w) -> {
+                    VpnStateStore.getInstance().clearLogs();
+                    refreshUi(true);
+                })
+                .setNegativeButton("取消", null)
+                .show());
         statsLogHdr.addView(statsClearBtn);
 
         statsFilterBanner = new TextView(this);
-        statsFilterBanner.setTextColor(C_EMERALD);
+        statsFilterBanner.setTextColor(UiPalette.BRAND);
         statsFilterBanner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        statsFilterBanner.setPadding(dp(10), dp(6), dp(10), dp(6));
-        statsFilterBanner.setBackground(roundRect(C_EMERALD_DARK, C_EMERALD, dp(10), dp(1)));
+        statsFilterBanner.setPadding(dp(10), 0, dp(10), 0);
+        statsFilterBanner.setMinimumHeight(dp(48));
+        statsFilterBanner.setGravity(Gravity.CENTER_VERTICAL);
+        statsFilterBanner.setBackground(roundRect(UiPalette.BRAND_DIM, UiPalette.BRAND, dp(10), dp(1)));
         statsFilterBanner.setVisibility(View.GONE);
         statsFilterBanner.setOnClickListener(v -> {
             filterProvider = null;
             filterCategory = null;
-            refreshUi();
+            refreshUi(true);
         });
         statsLogCard.addView(statsFilterBanner, lpMatchWrap(0, 0, 0, dp(8)));
 
@@ -767,85 +736,109 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
 
         statsEmptyLogText = new TextView(this);
         statsEmptyLogText.setText("目前篩選條件下尚無查詢紀錄");
-        statsEmptyLogText.setTextColor(C_TEXT_MUTED);
+        statsEmptyLogText.setTextColor(UiPalette.TEXT_MUTED);
         statsEmptyLogText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         statsEmptyLogText.setGravity(Gravity.CENTER);
         statsEmptyLogText.setPadding(0, dp(18), 0, dp(18));
         statsLogCard.addView(statsEmptyLogText);
     }
 
-    private TextView makeRangeChip(String text, StatsHistoryStore.Range range) {
+    private TextView makeChip(String text) {
         TextView tv = new TextView(this);
         tv.setText(text);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
-        tv.setPadding(dp(12), dp(6), dp(12), dp(6));
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        tv.setSingleLine(true);
+        tv.setPadding(dp(14), 0, dp(14), 0);
+        tv.setMinimumHeight(dp(48));
+        tv.setGravity(Gravity.CENTER_VERTICAL);
+        return tv;
+    }
+
+    private TextView makeRangeChip(String text, StatsHistoryStore.Range range) {
+        TextView tv = makeChip(text);
         tv.setOnClickListener(v -> {
             statsRange = range;
-            refreshUi();
+            refreshUi(true);
         });
         return tv;
     }
 
     private TextView makeRankChip(String text, RankMode mode) {
-        TextView tv = new TextView(this);
-        tv.setText(text);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
-        tv.setPadding(dp(12), dp(6), dp(12), dp(6));
+        TextView tv = makeChip(text);
         tv.setOnClickListener(v -> {
             rankMode = mode;
-            refreshUi();
+            refreshUi(true);
         });
         return tv;
-    }
-
-    private TextView addStatCard(LinearLayout parent, String label, int valueColor, int rightMargin) {
-        LinearLayout card = makeCard();
-        card.setGravity(Gravity.CENTER);
-        card.setPadding(dp(10), dp(14), dp(10), dp(14));
-
-        TextView val = new TextView(this);
-        val.setText("0");
-        val.setTextColor(valueColor);
-        val.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        val.setTypeface(Typeface.DEFAULT_BOLD);
-        card.addView(val);
-
-        TextView lbl = new TextView(this);
-        lbl.setText(label);
-        lbl.setTextColor(C_TEXT_SECONDARY);
-        lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        lbl.setPadding(0, dp(2), 0, 0);
-        card.addView(lbl);
-
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        lp.rightMargin = rightMargin;
-        parent.addView(card, lp);
-        return val;
     }
 
     private TextView makeFilterChip(String text, LogFilter filter) {
-        TextView tv = new TextView(this);
-        tv.setText(text);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        tv.setTypeface(Typeface.DEFAULT_BOLD);
-        tv.setPadding(dp(12), dp(6), dp(12), dp(6));
+        TextView tv = makeChip(text);
         tv.setOnClickListener(v -> {
             currentFilter = filter;
-            refreshUi();
+            refreshUi(true);
         });
         return tv;
     }
 
+    /** One SURFACE card with three equal columns (blocked / allowed / ratio) split by hairlines. */
+    private TextView[] addStatBar(LinearLayout parent, int bottomMargin) {
+        LinearLayout card = makeCard();
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setPadding(dp(8), dp(14), dp(8), dp(14));
+        String[] labels = {"DNS 攔截", "DNS 放行", "DNS 攔截比例"};
+        int[] colors = {UiPalette.BLOCKED, UiPalette.TEXT_PRIMARY, UiPalette.TEXT_PRIMARY};
+        TextView[] vals = new TextView[3];
+        for (int i = 0; i < 3; i++) {
+            if (i > 0) {
+                View line = new View(this);
+                line.setBackgroundColor(UiPalette.HAIRLINE);
+                card.addView(line, new LinearLayout.LayoutParams(dp(1), ViewGroup.LayoutParams.MATCH_PARENT));
+            }
+            LinearLayout col = new LinearLayout(this);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.setGravity(Gravity.CENTER_HORIZONTAL);
+            col.setPadding(dp(6), 0, dp(6), 0);
+
+            TextView val = new TextView(this);
+            val.setText("0");
+            val.setTextColor(colors[i]);
+            val.setTextSize(TypedValue.COMPLEX_UNIT_SP, 34);
+            val.setTypeface(Typeface.DEFAULT_BOLD);
+            val.setFontFeatureSettings("tnum");
+            val.setMaxLines(1);
+            val.setGravity(Gravity.CENTER);
+            val.setAutoSizeTextTypeUniformWithConfiguration(18, 34, 1, TypedValue.COMPLEX_UNIT_SP);
+            // fixed height: autosize with wrap_content never grows back after shrinking
+            col.addView(val, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
+
+            TextView lbl = new TextView(this);
+            lbl.setText(labels[i]);
+            lbl.setTextColor(UiPalette.TEXT_SECONDARY);
+            lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            lbl.setGravity(Gravity.CENTER);
+            lbl.setPadding(0, dp(2), 0, 0);
+            col.addView(lbl);
+
+            card.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            vals[i] = val;
+        }
+        parent.addView(card, lpMatchWrap(0, 0, 0, bottomMargin));
+        return vals;
+    }
+
     private void refreshUi() {
+        refreshUi(false);
+    }
+
+    /** @param force rebuild the live-log rows even during the touch freeze (tab/chip/clear actions). */
+    private void refreshUi(boolean force) {
         VpnStateStore store = VpnStateStore.getInstance();
         VpnStateStore.StatsSnapshot snap = store.getSnapshot();
         BlocklistEngine engine = BlocklistEngine.getInstance();
         boolean running = store.isRunning();
         boolean paused = store.isPaused();
         BlocklistEngine.ScopeMode scopeMode = engine.getScopeMode();
-        boolean singleApp = (scopeMode == BlocklistEngine.ScopeMode.ONLY);
         String targetPkg = engine.getTargetPackage();
         String lastErr = store.getLastError();
 
@@ -858,24 +851,24 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         }
         privateDnsWarning.setVisibility(privDnsConflict ? View.VISIBLE : View.GONE);
 
-        // Update 2-tab switcher visibility (render charts ONLY when stats tab is visible!)
+        // Bottom tabs + section visibility (charts render ONLY when the stats tab is visible)
         styleNavTab(tabHomeBtn, activeTab == ActiveTab.HOME);
         styleNavTab(tabStatsBtn, activeTab == ActiveTab.STATS);
+        styleNavTab(tabSettingsBtn, activeTab == ActiveTab.SETTINGS);
         homeSection.setVisibility(activeTab == ActiveTab.HOME ? View.VISIBLE : View.GONE);
         statsSection.setVisibility(activeTab == ActiveTab.STATS ? View.VISIBLE : View.GONE);
+        settingsSection.setVisibility(activeTab == ActiveTab.SETTINGS ? View.VISIBLE : View.GONE);
 
-        // Status Pill + Power Shield visual state
+        // Status Pill + core visual state
         if (!running) {
             statusPill.setText("● 已關閉");
-            statusPill.setTextColor(C_TEXT_SECONDARY);
-            statusPill.setBackground(roundRect(C_SLATE_BTN, C_CARD_BORDER, dp(20), dp(1)));
-
-            powerOuterRing.setBackground(circle(0x00000000, C_SLATE_RING, dp(2)));
-            powerCircle.setBackground(circle(C_SLATE_BTN, C_CARD_BORDER, dp(1)));
-            powerIcon.setColorFilter(C_TEXT_SECONDARY);
+            statusPill.setTextColor(UiPalette.TEXT_SECONDARY);
+            statusPill.setBackground(roundRect(UiPalette.SURFACE_2, UiPalette.HAIRLINE, dp(20), dp(1)));
+            boolean hasErr = lastErr != null && !lastErr.isEmpty();
+            core.setState(hasErr ? CoreStaticView.State.ERROR : CoreStaticView.State.OFF);
 
             heroHeadline.setText("點擊開啟 DNS 防護");
-            if (lastErr != null && !lastErr.isEmpty()) {
+            if (hasErr) {
                 heroSubline.setText("⚠ " + lastErr);
             } else if (scopeMode == BlocklistEngine.ScopeMode.ONLY) {
                 heroSubline.setText("目前設定：僅過濾 " + targetPkg);
@@ -888,27 +881,21 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         } else if (paused) {
             long rem = store.getPauseRemainingSeconds();
             statusPill.setText("● 暫停放行");
-            statusPill.setTextColor(C_AMBER);
-            statusPill.setBackground(roundRect(C_AMBER_BG, C_AMBER, dp(20), dp(1)));
-
-            powerOuterRing.setBackground(circle(0x22F59E0B, C_AMBER, dp(2)));
-            powerCircle.setBackground(circle(C_AMBER, 0x00000000, 0));
-            powerIcon.setColorFilter(C_BG);
+            statusPill.setTextColor(UiPalette.PAUSED);
+            statusPill.setBackground(roundRect(UiPalette.PAUSED_BG, UiPalette.PAUSED, dp(20), dp(1)));
+            core.setState(CoreStaticView.State.PAUSED);
 
             heroHeadline.setText("已暫停過濾（剩餘 " + rem + " 秒）");
             heroSubline.setText("DNS 查詢暫時放行，時間到後自動恢復");
             pauseActionBtn.setVisibility(View.VISIBLE);
             pauseActionBtn.setText("立即恢復過濾");
-            pauseActionBtn.setTextColor(C_EMERALD);
-            pauseActionBtn.setBackground(roundRect(C_EMERALD_DARK, C_EMERALD, dp(20), dp(1)));
+            pauseActionBtn.setTextColor(UiPalette.PROTECTED);
+            pauseActionBtn.setBackground(roundRect(UiPalette.PROTECTED_BG, UiPalette.PROTECTED, dp(24), dp(1)));
         } else {
             statusPill.setText("● 保護中");
-            statusPill.setTextColor(C_EMERALD);
-            statusPill.setBackground(roundRect(C_EMERALD_DARK, C_EMERALD, dp(20), dp(1)));
-
-            powerOuterRing.setBackground(circle(C_EMERALD_GLOW, C_EMERALD, dp(2)));
-            powerCircle.setBackground(circle(C_EMERALD, 0x00000000, 0));
-            powerIcon.setColorFilter(C_BG);
+            statusPill.setTextColor(UiPalette.PROTECTED);
+            statusPill.setBackground(roundRect(UiPalette.PROTECTED_BG, UiPalette.PROTECTED, dp(20), dp(1)));
+            core.setState(CoreStaticView.State.ACTIVE);
 
             if (scopeMode == BlocklistEngine.ScopeMode.ONLY) {
                 heroHeadline.setText("單一 App DNS 過濾中");
@@ -922,24 +909,21 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             }
             pauseActionBtn.setVisibility(View.VISIBLE);
             pauseActionBtn.setText("暫停 60 秒（臨時放行 DNS）");
-            pauseActionBtn.setTextColor(C_TEXT_PRIMARY);
-            pauseActionBtn.setBackground(roundRect(C_SLATE_BTN, C_CARD_BORDER, dp(20), dp(1)));
+            pauseActionBtn.setTextColor(UiPalette.TEXT_PRIMARY);
+            pauseActionBtn.setBackground(roundRect(UiPalette.SURFACE_2, UiPalette.HAIRLINE, dp(24), dp(1)));
         }
 
         // Stats (atomic snapshot, 1.5s burst-deduplicated events; failed & paused excluded from ratio denominator)
         statBlockedValue.setText(String.valueOf(snap.blocked));
         statAllowedValue.setText(String.valueOf(snap.allowed));
         statRatioValue.setText(VpnStateStore.formatBlockRate(snap.blocked, snap.allowed));
-        statMetaNote.setText("失敗 " + snap.failed
+        statMetaFull = "失敗 " + snap.failed
                 + " · 暫停放行 " + snap.paused
                 + " · 原始封包 " + snap.getRawTotal()
                 + "（以 1.5 秒去重事件計，非廣告展示攔截率）\n"
-                + ruleExecutionLine(snap.ruleBlockWrites, snap.ruleBlockAttempts));
+                + ruleExecutionLine(snap.ruleBlockWrites, snap.ruleBlockAttempts);
 
-        // Scope switch & subtitles
-        suppressSwitchCallback = true;
-        singleAppSwitch.setChecked(singleApp);
-        suppressSwitchCallback = false;
+        // Settings subtitles
         if (scopeMode == BlocklistEngine.ScopeMode.ONLY) {
             modeSubtitle.setText("僅過濾 " + targetPkg + "（變更範圍會自動重建 VPN）");
         } else if (scopeMode == BlocklistEngine.ScopeMode.EXCLUDE) {
@@ -956,30 +940,33 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         String dohTag = engine.isBlockKnownDoh() ? " · 已擋 DoH 繞道" : "";
         privacySubtitle.setText(engine.getUpstreamMode().displayLabel + dohTag);
 
+        suppressSwitchCallback = true;
+        loggingToggleSwitch.setChecked(store.isLoggingEnabled());
+        suppressSwitchCallback = false;
+
         // Filter Chips
         styleChip(chipAll, currentFilter == LogFilter.ALL);
         styleChip(chipBlocked, currentFilter == LogFilter.BLOCKED);
         styleChip(chipAllowed, currentFilter == LogFilter.ALLOWED);
 
-        // Recent logs (only update active tab to avoid unnecessary redraws)
+        // Recent logs (only update the active tab; defer row rebuilds while the user is touching)
+        boolean defer = !force
+                && LogRenderGate.shouldDefer(logTouchActive, SystemClock.uptimeMillis(), logFreezeUntilMs);
+        logRefreshPending = defer;
         if (activeTab == ActiveTab.HOME) {
-            renderLogs(logContainer, emptyLogText, snap.recentQueries, 50, false);
-        } else {
-            refreshStatsTab(store, snap);
+            if (!defer) renderLogs(logContainer, emptyLogText, snap.recentQueries, 50, false);
+        } else if (activeTab == ActiveTab.STATS) {
+            refreshStatsTab(store, snap, defer);
         }
     }
 
     private void styleNavTab(TextView tv, boolean selected) {
-        if (selected) {
-            tv.setTextColor(C_BG);
-            tv.setBackground(roundRect(C_EMERALD, C_EMERALD, dp(10), 0));
-        } else {
-            tv.setTextColor(C_TEXT_SECONDARY);
-            tv.setBackground(null);
-        }
+        tv.setSelected(selected);
+        tv.setTextColor(selected ? UiPalette.BRAND : UiPalette.TEXT_SECONDARY);
+        tv.setTypeface(selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
     }
 
-    private void refreshStatsTab(VpnStateStore store, VpnStateStore.StatsSnapshot liveSnap) {
+    private void refreshStatsTab(VpnStateStore store, VpnStateStore.StatsSnapshot liveSnap, boolean deferLogs) {
         styleChip(rangeTodayChip, statsRange == StatsHistoryStore.Range.TODAY);
         styleChip(range7dChip, statsRange == StatsHistoryStore.Range.LAST_7_DAYS);
         styleChip(range30dChip, statsRange == StatsHistoryStore.Range.LAST_30_DAYS);
@@ -1002,7 +989,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         renderLegend(providerLegend, provSlices, filterProvider, slice -> {
             if (StatsHistoryStore.BUCKET_OTHER.equals(slice.key)) return;
             filterProvider = slice.key.equals(filterProvider) ? null : slice.key;
-            refreshUi();
+            refreshUi(true);
         });
 
         // Category Donut + Legend
@@ -1010,7 +997,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         categoryDonut.setData("分類分布", summary.blocked, catSlices, filterCategory);
         renderLegend(categoryLegend, catSlices, filterCategory, slice -> {
             filterCategory = slice.key.equals(filterCategory) ? null : slice.key;
-            refreshUi();
+            refreshUi(true);
         });
 
         // Trend chart
@@ -1048,11 +1035,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
                 : (rankMode == RankMode.PROVIDERS ? summary.topProvidersApprox : summary.topRulesApprox);
         renderRankList(items, isApprox);
 
-        // Logging switch + active filter banner + up to 150 recent queries
-        suppressSwitchCallback = true;
-        loggingToggleSwitch.setChecked(store.isLoggingEnabled());
-        suppressSwitchCallback = false;
-
+        // Active filter banner + up to 150 recent queries
         if (filterProvider != null || filterCategory != null) {
             StringBuilder fb = new StringBuilder("目前篩選：");
             if (filterProvider != null) fb.append("供應商=").append(filterProvider).append(" ");
@@ -1063,7 +1046,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         } else {
             statsFilterBanner.setVisibility(View.GONE);
         }
-        renderLogs(statsLogContainer, statsEmptyLogText, liveSnap.recentQueries, VpnStateStore.MAX_LOG_ENTRIES, true);
+        if (!deferLogs) renderLogs(statsLogContainer, statsEmptyLogText, liveSnap.recentQueries, VpnStateStore.MAX_LOG_ENTRIES, true);
     }
 
     private void renderLegend(
@@ -1075,7 +1058,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         if (slices.isEmpty()) {
             TextView tv = new TextView(this);
             tv.setText("開啟防護並產生攔截後顯示");
-            tv.setTextColor(C_TEXT_MUTED);
+            tv.setTextColor(UiPalette.TEXT_MUTED);
             tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             container.addView(tv);
             return;
@@ -1085,9 +1068,10 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(4), dp(4), dp(4), dp(4));
+            row.setMinimumHeight(dp(48));
             boolean sel = selectedKey != null && selectedKey.equals(s.key);
             if (sel) {
-                row.setBackground(roundRect(C_SLATE_BTN, C_EMERALD, dp(8), dp(1)));
+                row.setBackground(roundRect(UiPalette.BRAND_DIM, UiPalette.BRAND, dp(8), dp(1)));
             }
             row.setOnClickListener(v -> onClick.onSliceClicked(s));
 
@@ -1097,7 +1081,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
 
             TextView name = new TextView(this);
             name.setText(s.label);
-            name.setTextColor(sel ? C_TEXT_PRIMARY : C_TEXT_SECONDARY);
+            name.setTextColor(sel ? UiPalette.TEXT_PRIMARY : UiPalette.TEXT_SECONDARY);
             name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             name.setSingleLine(true);
             name.setEllipsize(TextUtils.TruncateAt.END);
@@ -1106,9 +1090,10 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
 
             TextView val = new TextView(this);
             val.setText(s.count + " (" + StatsChartMath.formatPercent(s.percent) + ")");
-            val.setTextColor(C_TEXT_PRIMARY);
-            val.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            val.setTextColor(UiPalette.TEXT_PRIMARY);
+            val.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             val.setTypeface(Typeface.DEFAULT_BOLD);
+            val.setFontFeatureSettings("tnum");
             row.addView(val);
 
             container.addView(row, lpMatchWrap(0, 0, 0, dp(2)));
@@ -1120,7 +1105,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         if (items == null || items.isEmpty()) {
             TextView empty = new TextView(this);
             empty.setText("目前區間尚無攔截排行資料");
-            empty.setTextColor(C_TEXT_MUTED);
+            empty.setTextColor(UiPalette.TEXT_MUTED);
             empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             empty.setPadding(0, dp(10), 0, dp(10));
             rankContainer.addView(empty);
@@ -1129,8 +1114,8 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         if (isApprox) {
             TextView approxNote = new TextView(this);
             approxNote.setText("* 部分低頻項目已依上限折疊為 Other，排行僅反映具名追蹤項目（近似）");
-            approxNote.setTextColor(C_AMBER);
-            approxNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+            approxNote.setTextColor(UiPalette.PAUSED);
+            approxNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             approxNote.setPadding(dp(2), 0, dp(2), dp(6));
             rankContainer.addView(approxNote);
         }
@@ -1143,15 +1128,16 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
 
             TextView num = new TextView(this);
             num.setText(idx + ".");
-            num.setTextColor(idx <= 3 ? C_CORAL : C_TEXT_MUTED);
+            num.setTextColor(idx <= 3 ? UiPalette.BLOCKED : UiPalette.TEXT_MUTED);
             num.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             num.setTypeface(Typeface.DEFAULT_BOLD);
+            num.setFontFeatureSettings("tnum");
             num.setMinWidth(dp(24));
             row.addView(num);
 
             TextView keyTv = new TextView(this);
             keyTv.setText(item.key);
-            keyTv.setTextColor(C_TEXT_PRIMARY);
+            keyTv.setTextColor(UiPalette.TEXT_PRIMARY);
             keyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             keyTv.setTypeface(rankMode == RankMode.DOMAINS || rankMode == RankMode.RULES
                     ? Typeface.MONOSPACE : Typeface.DEFAULT);
@@ -1161,27 +1147,29 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
 
             TextView cnt = new TextView(this);
             cnt.setText(String.valueOf(item.count));
-            cnt.setTextColor(C_CORAL);
+            cnt.setTextColor(UiPalette.BLOCKED);
             cnt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             cnt.setTypeface(Typeface.DEFAULT_BOLD);
+            cnt.setFontFeatureSettings("tnum");
             cnt.setPadding(dp(8), 0, 0, 0);
             row.addView(cnt);
 
             rankContainer.addView(row, lpMatchWrap(0, 0, 0, 0));
             View sep = new View(this);
-            sep.setBackgroundColor(0xFF1A2333);
+            sep.setBackgroundColor(UiPalette.HAIRLINE);
             rankContainer.addView(sep, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
             idx++;
         }
     }
 
     private void styleChip(TextView tv, boolean selected) {
+        tv.setSelected(selected);
         if (selected) {
-            tv.setTextColor(C_BG);
-            tv.setBackground(roundRect(C_EMERALD, C_EMERALD, dp(16), 0));
+            tv.setTextColor(UiPalette.BRAND);
+            tv.setBackground(roundRect(UiPalette.BRAND_DIM, UiPalette.BRAND, dp(24), dp(1)));
         } else {
-            tv.setTextColor(C_TEXT_SECONDARY);
-            tv.setBackground(roundRect(C_SLATE_BTN, C_CARD_BORDER, dp(16), dp(1)));
+            tv.setTextColor(UiPalette.TEXT_SECONDARY);
+            tv.setBackground(roundRect(UiPalette.SURFACE_2, UiPalette.HAIRLINE, dp(24), dp(1)));
         }
     }
 
@@ -1207,33 +1195,33 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(4), dp(9), dp(4), dp(9));
+            row.setMinimumHeight(dp(48));
             row.setOnClickListener(v -> showDomainActionDialog(e.domain, e.isBlocked()));
 
             TextView badge = new TextView(this);
-            badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-            badge.setTypeface(Typeface.DEFAULT_BOLD);
+            badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             badge.setPadding(dp(7), dp(3), dp(7), dp(3));
             switch (e.outcome) {
                 case BLOCKED:
                     badge.setText("攔截");
-                    badge.setTextColor(C_CORAL);
-                    badge.setBackground(roundRect(C_CORAL_BG, 0x00000000, dp(6), 0));
+                    badge.setTextColor(UiPalette.BLOCKED);
+                    badge.setBackground(roundRect(UiPalette.BLOCKED_BG, 0x00000000, dp(6), 0));
                     break;
                 case ALLOWED:
                     badge.setText("放行");
-                    badge.setTextColor(C_EMERALD);
-                    badge.setBackground(roundRect(C_EMERALD_DARK, 0x00000000, dp(6), 0));
+                    badge.setTextColor(UiPalette.TEXT_SECONDARY);
+                    badge.setBackground(roundRect(UiPalette.SURFACE_2, 0x00000000, dp(6), 0));
                     break;
                 case PAUSED:
                     badge.setText("暫停");
-                    badge.setTextColor(C_AMBER);
-                    badge.setBackground(roundRect(C_AMBER_BG, 0x00000000, dp(6), 0));
+                    badge.setTextColor(UiPalette.PAUSED);
+                    badge.setBackground(roundRect(UiPalette.PAUSED_BG, 0x00000000, dp(6), 0));
                     break;
                 case FAILED:
                 default:
                     badge.setText("失敗");
-                    badge.setTextColor(C_TEXT_SECONDARY);
-                    badge.setBackground(roundRect(C_SLATE_BTN, 0x00000000, dp(6), 0));
+                    badge.setTextColor(UiPalette.TEXT_SECONDARY);
+                    badge.setBackground(roundRect(UiPalette.SURFACE_2, 0x00000000, dp(6), 0));
                     break;
             }
             row.addView(badge, lpWrap(0, 0, dp(10), 0));
@@ -1243,7 +1231,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
 
             TextView dom = new TextView(this);
             dom.setText(e.domain);
-            dom.setTextColor(e.isBlocked() ? C_TEXT_PRIMARY : C_TEXT_SECONDARY);
+            dom.setTextColor(e.isBlocked() ? UiPalette.TEXT_PRIMARY : UiPalette.TEXT_SECONDARY);
             dom.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             dom.setTypeface(Typeface.MONOSPACE);
             dom.setSingleLine(true);
@@ -1253,8 +1241,8 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             if (e.isBlocked() && e.provider != null && !e.provider.isEmpty()) {
                 TextView meta = new TextView(this);
                 meta.setText(e.provider + " · " + StatsChartMath.categoryDisplayLabel(e.category));
-                meta.setTextColor(C_TEXT_MUTED);
-                meta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+                meta.setTextColor(UiPalette.TEXT_MUTED);
+                meta.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
                 meta.setSingleLine(true);
                 meta.setEllipsize(TextUtils.TruncateAt.END);
                 textCol.addView(meta);
@@ -1263,15 +1251,16 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
 
             TextView ts = new TextView(this);
             ts.setText(timeFmt.format(new Date(e.timestampMs)));
-            ts.setTextColor(C_TEXT_MUTED);
-            ts.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            ts.setTextColor(UiPalette.TEXT_MUTED);
+            ts.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            ts.setFontFeatureSettings("tnum");
             ts.setPadding(dp(8), 0, 0, 0);
             row.addView(ts);
 
             container.addView(row, lpMatchWrap(0, 0, 0, 0));
 
             View sep = new View(this);
-            sep.setBackgroundColor(0xFF1A2333);
+            sep.setBackgroundColor(UiPalette.HAIRLINE);
             container.addView(sep, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
             shown++;
         }
@@ -1336,8 +1325,8 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         EditText input = new EditText(this);
         input.setHint("每行一個套件名，例如 com.bank.app");
         input.setText(init.toString());
-        input.setTextColor(C_TEXT_PRIMARY);
-        input.setHintTextColor(C_TEXT_MUTED);
+        input.setTextColor(UiPalette.TEXT_PRIMARY);
+        input.setHintTextColor(UiPalette.TEXT_MUTED);
         input.setSingleLine(false);
         input.setMinLines(3);
         input.setPadding(dp(20), dp(14), dp(20), dp(14));
@@ -1431,8 +1420,8 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         EditText input = new EditText(this);
         input.setHint("格式：IP:Port#Hostname，例如 9.9.9.9:853#dns.quad9.net");
         input.setText(engine.getCustomDotSpec());
-        input.setTextColor(C_TEXT_PRIMARY);
-        input.setHintTextColor(C_TEXT_MUTED);
+        input.setTextColor(UiPalette.TEXT_PRIMARY);
+        input.setHintTextColor(UiPalette.TEXT_MUTED);
         input.setPadding(dp(20), dp(14), dp(20), dp(14));
 
         new AlertDialog.Builder(this)
@@ -1475,8 +1464,8 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
     private void promptImportUserLists() {
         EditText input = new EditText(this);
         input.setHint("每行格式：ALLOW example.com 或 BLOCK ads.example.com");
-        input.setTextColor(C_TEXT_PRIMARY);
-        input.setHintTextColor(C_TEXT_MUTED);
+        input.setTextColor(UiPalette.TEXT_PRIMARY);
+        input.setHintTextColor(UiPalette.TEXT_MUTED);
         input.setSingleLine(false);
         input.setMinLines(4);
         input.setPadding(dp(20), dp(14), dp(20), dp(14));
@@ -1540,8 +1529,8 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         EditText input = new EditText(this);
         input.setHint("例如 com.example.app");
         input.setText(engine.getTargetPackage());
-        input.setTextColor(C_TEXT_PRIMARY);
-        input.setHintTextColor(C_TEXT_MUTED);
+        input.setTextColor(UiPalette.TEXT_PRIMARY);
+        input.setHintTextColor(UiPalette.TEXT_MUTED);
         input.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
         input.setPadding(dp(20), dp(14), dp(20), dp(14));
 
@@ -1706,8 +1695,8 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
     private void promptAddDomain(boolean isBlacklist) {
         EditText input = new EditText(this);
         input.setHint("例如 ads.example.com");
-        input.setTextColor(C_TEXT_PRIMARY);
-        input.setHintTextColor(C_TEXT_MUTED);
+        input.setTextColor(UiPalette.TEXT_PRIMARY);
+        input.setHintTextColor(UiPalette.TEXT_MUTED);
         input.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
         input.setPadding(dp(20), dp(14), dp(20), dp(14));
 
@@ -1757,7 +1746,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
     private LinearLayout makeCard() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(roundRect(C_CARD, C_CARD_BORDER, dp(18), dp(1)));
+        card.setBackground(roundRect(UiPalette.SURFACE, UiPalette.HAIRLINE, dp(16), dp(1)));
         return card;
     }
 
