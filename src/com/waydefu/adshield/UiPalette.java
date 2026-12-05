@@ -1,0 +1,43 @@
+package com.waydefu.adshield;
+
+/** AMOLED colour tokens (ARGB). Pure Java so JVM tests can check contrast. */
+public final class UiPalette {
+    private UiPalette() {}
+
+    public static final int BG = 0xFF000000;
+    public static final int SURFACE = 0xFF0E0E14;
+    public static final int SURFACE_2 = 0xFF17171F;
+    public static final int HAIRLINE = 0xFF26262F;
+    public static final int TEXT_PRIMARY = 0xFFF4F4F7;
+    public static final int TEXT_SECONDARY = 0xFFA6A6B4;
+    public static final int TEXT_MUTED = 0xFF8C8C9C;
+    public static final int BRAND = 0xFFA78BFA;
+    public static final int BRAND_DIM = 0x33A78BFA;
+    public static final int SILVER = 0xFFC9CDD6;
+    public static final int PROTECTED = 0xFF34D399;
+    public static final int PROTECTED_BG = 0xFF0B2A20;
+    public static final int PAUSED = 0xFFFBBF24;
+    public static final int PAUSED_BG = 0xFF2B2310;
+    public static final int BLOCKED = 0xFFFB7185;
+    public static final int BLOCKED_BG = 0xFF2B1219;
+    public static final int ALLOWED = 0xFF71717F;
+    public static final int[] CATEGORICAL = {
+            0xFFA78BFA, 0xFF38BDF8, 0xFFF472B6, 0xFFCBD5E1, 0xFF818CF8, 0xFFE879F9};
+    public static final int CATEGORICAL_OTHER = 0xFF6B6B78;
+
+    private static double lin(int c8) {
+        double c = c8 / 255.0;
+        return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    }
+
+    private static double luminance(int argb) {
+        return 0.2126 * lin((argb >> 16) & 0xFF) + 0.7152 * lin((argb >> 8) & 0xFF) + 0.0722 * lin(argb & 0xFF);
+    }
+
+    /** WCAG 2.x contrast ratio, 1..21. */
+    public static double contrast(int a, int b) {
+        double la = luminance(a);
+        double lb = luminance(b);
+        return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+    }
+}

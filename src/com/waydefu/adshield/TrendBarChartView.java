@@ -26,13 +26,13 @@ public final class TrendBarChartView extends View {
         super(context);
         float d = getResources().getDisplayMetrics().density;
 
-        blockedPaint.setColor(0xFFF43F5E);
-        allowedPaint.setColor(0xFF28374E);
-        gridPaint.setColor(0xFF1A2333);
+        blockedPaint.setColor(UiPalette.BLOCKED);
+        allowedPaint.setColor(UiPalette.ALLOWED);
+        gridPaint.setColor(UiPalette.HAIRLINE);
         gridPaint.setStrokeWidth(1f * d);
 
-        axisPaint.setColor(0xFF64748B);
-        axisPaint.setTextSize(10f * d);
+        axisPaint.setColor(UiPalette.TEXT_MUTED);
+        axisPaint.setTextSize(12f * d);
         axisPaint.setTextAlign(Paint.Align.CENTER);
 
         setFocusable(true);
