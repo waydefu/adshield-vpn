@@ -112,7 +112,9 @@ public final class TrendBarChartView extends View {
                 canvas.drawRoundRect(barRect, radius, radius, blockedPaint);
             }
 
-            if (i < labels.length && (i == 0 || i == n - 1 || i % labelStep == 0)) {
+            // skip a step label that would sit next to the always-drawn last label (n=30: 28 vs 29)
+            boolean stepLabel = i % labelStep == 0 && n - 1 - i >= Math.max(1, labelStep / 2);
+            if (i < labels.length && (i == 0 || i == n - 1 || stepLabel)) {
                 canvas.drawText(labels[i], cx, h - 4f * d, axisPaint);
             }
         }

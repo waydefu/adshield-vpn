@@ -185,7 +185,26 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
     protected void onStop() {
         VpnStateStore.getInstance().removeListener(this);
         VpnStateStore.getInstance().flushHistoryAsync();
+        if (scroll != null) scroll.removeCallbacks(unfreezeLogs);
+        logTouchActive = false;
         super.onStop();
+    }
+
+    // Activity level: a clickable log row consumes ACTION_DOWN, so a ScrollView listener never sees the tap.
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent ev) {
+        int a = ev.getActionMasked();
+        if (a == MotionEvent.ACTION_DOWN) {
+            logTouchActive = true;
+        } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
+            logTouchActive = false;
+            logFreezeUntilMs = SystemClock.uptimeMillis() + 1500;
+            if (scroll != null) {
+                scroll.removeCallbacks(unfreezeLogs);
+                scroll.postDelayed(unfreezeLogs, 1600);
+            }
+        }
+        return super.dispatchTouchEvent(ev);
     }
 
     @Override
@@ -239,17 +258,6 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        scroll.setOnTouchListener((v, ev) -> {
-            int a = ev.getActionMasked();
-            if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_MOVE) {
-                logTouchActive = true;
-            } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
-                logTouchActive = false;
-                logFreezeUntilMs = SystemClock.uptimeMillis() + 1500;
-                scroll.postDelayed(unfreezeLogs, 1600);
-            }
-            return false;
-        });
         outer.addView(scroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
@@ -464,6 +472,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         card.addView(hairline());
 
         loggingToggleSwitch = new Switch(this);
+        loggingToggleSwitch.setContentDescription("本機紀錄與歷史統計");
         loggingToggleSwitch.setOnCheckedChangeListener((btn, checked) -> {
             if (suppressSwitchCallback) return;
             VpnStateStore.getInstance().setLoggingEnabled(this, checked);
@@ -524,6 +533,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             if (activeTab != tab) {
                 activeTab = tab;
                 scroll.scrollTo(0, 0);
+                scroll.fling(0); // stops an in-flight fling that would drag the new tab back down
                 refreshUi(true);
             }
         });
@@ -545,11 +555,21 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         return t;
     }
 
+    private TextView cardCaption(String text) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextColor(UiPalette.TEXT_SECONDARY);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        return t;
+    }
+
     private void buildStatsSection() {
         // Range chips (horizontally scrollable so four 48dp chips never wrap on narrow screens)
         HorizontalScrollView rangeScroll = new HorizontalScrollView(this);
         rangeScroll.setHorizontalScrollBarEnabled(false);
         rangeScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        rangeScroll.setHorizontalFadingEdgeEnabled(true); // hints that clipped chips can scroll
+        rangeScroll.setFadingEdgeLength(dp(24));
         LinearLayout rangeRow = new LinearLayout(this);
         rangeRow.setOrientation(LinearLayout.HORIZONTAL);
         rangeScroll.addView(rangeRow, new ViewGroup.LayoutParams(
@@ -580,7 +600,8 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         // Provider Donut Card
         LinearLayout provCard = statsCard();
         statsSection.addView(provCard, lpMatchWrap(0, 0, 0, dp(14)));
-        provCard.addView(cardTitle("廣告聯盟／服務供應商分布（點選可篩選）"), lpMatchWrap(0, 0, 0, dp(10)));
+        provCard.addView(cardTitle("供應商分布"), lpMatchWrap(0, 0, 0, 0));
+        provCard.addView(cardCaption("廣告聯盟／服務供應商 · 點選可篩選"), lpMatchWrap(0, 0, 0, dp(10)));
 
         LinearLayout provBody = new LinearLayout(this);
         provBody.setOrientation(LinearLayout.HORIZONTAL);
@@ -602,7 +623,8 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         // Category Donut Card
         LinearLayout catCard = statsCard();
         statsSection.addView(catCard, lpMatchWrap(0, 0, 0, dp(14)));
-        catCard.addView(cardTitle("攔截分類分布（廣告／追蹤／分析／系統廣告）"), lpMatchWrap(0, 0, 0, dp(10)));
+        catCard.addView(cardTitle("攔截分類分布"), lpMatchWrap(0, 0, 0, 0));
+        catCard.addView(cardCaption("廣告／追蹤／分析／系統廣告 · 點選可篩選"), lpMatchWrap(0, 0, 0, dp(10)));
 
         LinearLayout catBody = new LinearLayout(this);
         catBody.setOrientation(LinearLayout.HORIZONTAL);
@@ -787,8 +809,8 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             val.setMaxLines(1);
             val.setGravity(Gravity.CENTER);
             val.setAutoSizeTextTypeUniformWithConfiguration(18, 34, 1, TypedValue.COMPLEX_UNIT_SP);
-            col.addView(val, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            // fixed height: autosize with wrap_content never grows back after shrinking
+            col.addView(val, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
 
             TextView lbl = new TextView(this);
             lbl.setText(labels[i]);
@@ -1046,6 +1068,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(4), dp(4), dp(4), dp(4));
+            row.setMinimumHeight(dp(48));
             boolean sel = selectedKey != null && selectedKey.equals(s.key);
             if (sel) {
                 row.setBackground(roundRect(UiPalette.BRAND_DIM, UiPalette.BRAND, dp(8), dp(1)));
@@ -1172,6 +1195,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(4), dp(9), dp(4), dp(9));
+            row.setMinimumHeight(dp(48));
             row.setOnClickListener(v -> showDomainActionDialog(e.domain, e.isBlocked()));
 
             TextView badge = new TextView(this);

@@ -78,7 +78,7 @@ public final class CoreStaticView extends View {
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeCap(Paint.Cap.BUTT);
         paint.setStrokeWidth(1.5f * d);
-        paint.setColor(off ? ((UiPalette.SILVER & 0x00FFFFFF) | 0x66000000) : UiPalette.SILVER);
+        paint.setColor(off ? UiPalette.IDLE : UiPalette.SILVER);
         for (int i = 0; i < TICKS; i++) {
             double a = Math.toRadians(i * 360.0 / TICKS);
             float len = (i % 6 == 0 ? 10f : 6f) * d;
@@ -91,24 +91,20 @@ public final class CoreStaticView extends View {
         float rr = 0.78f * r;
         oval.set(-rr, -rr, rr, rr);
         paint.setStrokeWidth(6f * d);
-        paint.setStrokeCap(Paint.Cap.ROUND);
+        // butt caps: round 6dp caps would close the 6-degree gaps between segments
         for (int i = 0; i < SEGMENTS; i++) {
             int color;
             switch (state) {
                 case ACTIVE: color = UiPalette.PROTECTED; break;
-                case PAUSED: color = (i % 2 == 0) ? UiPalette.PAUSED : UiPalette.HAIRLINE; break;
+                case PAUSED: color = (i % 2 == 0) ? UiPalette.PAUSED : UiPalette.IDLE; break;
                 default:
-                    // segments 0 and 11 sit either side of the top; 5 and 6 are bottom
-                    if (i == 0 || i == SEGMENTS - 1) {
-                        if (state == State.ERROR) { color = UiPalette.BLOCKED; break; }
-                        continue; // gap at the top
-                    }
-                    color = UiPalette.HAIRLINE;
+                    // segments 0 and 11 sit either side of the top: always the open gap when off
+                    if (i == 0 || i == SEGMENTS - 1) continue;
+                    color = (state == State.ERROR && (i == 1 || i == SEGMENTS - 2)) ? UiPalette.BLOCKED : UiPalette.IDLE;
             }
             paint.setColor(color);
             canvas.drawArc(oval, -90f + i * 30f + 3f, 24f, false, paint);
         }
-        paint.setStrokeCap(Paint.Cap.BUTT);
 
         // 3. crystal
         float hr = 0.42f * r;
@@ -120,7 +116,7 @@ public final class CoreStaticView extends View {
             canvas.drawPath(hex, paint);
         }
         paint.setStyle(Paint.Style.STROKE);
-        paint.setColor(off ? ((UiPalette.SILVER & 0x00FFFFFF) | 0x99000000) : UiPalette.SILVER);
+        paint.setColor(off ? UiPalette.IDLE : UiPalette.SILVER);
         canvas.drawPath(hex, paint);
         if (state == State.ACTIVE) {
             hexPath(hr * 0.55f);

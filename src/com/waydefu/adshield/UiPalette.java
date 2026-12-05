@@ -21,8 +21,11 @@ public final class UiPalette {
     public static final int BLOCKED = 0xFFFB7185;
     public static final int BLOCKED_BG = 0xFF2B1219;
     public static final int ALLOWED = 0xFF71717F;
+    // BRAND violet is last so the first (largest) slice never matches the selected-legend outline
     public static final int[] CATEGORICAL = {
-            0xFFA78BFA, 0xFF38BDF8, 0xFFF472B6, 0xFFCBD5E1, 0xFF818CF8, 0xFFE879F9};
+            0xFF38BDF8, 0xFFF472B6, 0xFFCBD5E1, 0xFF818CF8, 0xFFE879F9, 0xFFA78BFA};
+    /** Inactive core strokes: dim but still >= 3:1 on BG (WCAG 1.4.11). */
+    public static final int IDLE = 0xFF6B6B78;
     public static final int CATEGORICAL_OTHER = 0xFF6B6B78;
 
     private static double lin(int c8) {
