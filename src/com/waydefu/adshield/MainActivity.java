@@ -7,6 +7,7 @@ import android.content.ClipData;
 import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.Intent;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
@@ -32,6 +33,7 @@ import android.widget.EditText;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.graphics.Typeface;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -106,6 +108,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
     private TextView statsRatioVal;
     private TextView statsRuleVal;
     private String statsMetaFull = "";
+    private LinearLayout insightRows;
     private DonutChartView providerDonut;
     private LinearLayout providerLegend;
     private DonutChartView categoryDonut;
@@ -248,7 +251,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             if (resultCode == RESULT_OK) {
                 AdShieldVpnService.startService(this);
             } else {
-                Toast.makeText(this, "需要允許 VPN 權限才能攔截廣告", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "需要允許 VPN 權限才能攔截廣告\n" + AppCopy.TOAST_VPN_DENIED, Toast.LENGTH_LONG).show();
             }
         }
     }
@@ -310,7 +313,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         privateDnsWarning.setGravity(Gravity.CENTER_VERTICAL);
         privateDnsWarning.setBackground(roundRect(UiPalette.PAUSED_BG, UiPalette.PAUSED, dp(12), dp(1)));
         privateDnsWarning.setVisibility(View.GONE);
-        privateDnsWarning.setOnClickListener(v -> showDnsBoundaryInfoDialog());
+        privateDnsWarning.setOnClickListener(v -> showNoticeDialog());
         root.addView(privateDnsWarning, lpMatchWrap(0, 0, 0, dp(14)));
 
         homeSection = new LinearLayout(this);
@@ -472,6 +475,11 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         });
         card.addView(makeSettingRow("本機紀錄與歷史統計", null, loggingToggleSwitch,
                 v -> loggingToggleSwitch.toggle()));
+        card.addView(hairline());
+
+        TextView aboutSubtitle = new TextView(this);
+        aboutSubtitle.setText("版本 " + versionLabel() + " · 使用聲明 · 系統規格");
+        card.addView(makeSettingRow("關於", aboutSubtitle, makeTag("查看 ›"), v -> showAboutDialog()));
     }
 
     private TextView makeTag(String text) {
@@ -678,6 +686,19 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         rankContainer = new LinearLayout(this);
         rankContainer.setOrientation(LinearLayout.VERTICAL);
         rankCard.addView(rankContainer, lpMatchWrap(0, 0, 0, 0));
+
+        // Insight card: deadpan, literally true summary of the selected range (AppCopy.insight)
+        LinearLayout insightCard = statsCard();
+        statsSection.addView(insightCard, lpMatchWrap(0, 0, 0, dp(14)));
+        insightCard.addView(reportHeader("綜合分析結論", AppCopy.INSIGHT_CODE), lpMatchWrap(0, 0, 0, 0));
+        insightCard.addView(cardCaption("依目前區間彙整 · 本機運算"), lpMatchWrap(0, dp(2), 0, dp(6)));
+        insightRows = new LinearLayout(this);
+        insightRows.setOrientation(LinearLayout.VERTICAL);
+        insightCard.addView(insightRows, lpMatchWrap(0, 0, 0, 0));
+        TextView insightFoot = cardCaption(AppCopy.INSIGHT_FOOTER);
+        insightFoot.setTextColor(UiPalette.TEXT_MUTED);
+        insightFoot.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        insightCard.addView(insightFoot, lpMatchWrap(0, dp(8), 0, 0));
 
         // Filtered Recent Queries Card (up to 150)
         LinearLayout statsLogCard = statsCard();
@@ -1047,6 +1068,17 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
                 : (rankMode == RankMode.PROVIDERS ? summary.topProvidersApprox : summary.topRulesApprox);
         renderRankList(items, isApprox);
 
+        StatsHistoryStore.RankItem topProvider = summary.topProviders.isEmpty() ? null : summary.topProviders.get(0);
+        List<String[]> insight = AppCopy.insight(periodLabel(), summary.blocked, summary.allowed,
+                VpnStateStore.formatBlockRate(summary.blocked, summary.allowed),
+                topProvider == null ? null : topProvider.key, topProvider == null ? 0 : topProvider.count,
+                statsRange == StatsHistoryStore.Range.TODAY ? summary.hourlyBlocked : null,
+                summary.ruleBlockWrites, summary.ruleBlockAttempts, summary.failed);
+        insightRows.removeAllViews();
+        for (int i = 0; i < insight.size(); i++) {
+            addReportRow(insightRows, insight.get(i)[0], insight.get(i)[1], i == 0, dp(96));
+        }
+
         // Active filter banner + up to 150 recent queries
         if (filterProvider != null || filterCategory != null) {
             StringBuilder fb = new StringBuilder("目前篩選：");
@@ -1290,7 +1322,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
                     if (which == 0) {
                         if (currentlyBlocked) {
                             engine.addToWhitelist(this, domain);
-                            Toast.makeText(this, "已加入白名單：" + domain, Toast.LENGTH_SHORT).show();
+                            Toast.makeText(this, "已加入白名單：" + domain + "\n" + AppCopy.TOAST_WHITELIST, Toast.LENGTH_LONG).show();
                         } else {
                             engine.addToBlacklist(this, domain);
                             Toast.makeText(this, "已加入黑名單：" + domain, Toast.LENGTH_SHORT).show();
@@ -1375,7 +1407,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
                 "匯出自訂黑白名單到剪貼簿",
                 "從文字匯入自訂黑白名單",
                 "匯出本機統計彙總摘要到剪貼簿（不含查詢明細）",
-                "DNS-only 防護邊界與隱私說明"
+                "使用聲明（防護邊界、隱私與限制）"
         };
         new AlertDialog.Builder(this)
                 .setTitle("加密上游 DNS 與隱私設定")
@@ -1395,7 +1427,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
                             break;
                         case 4: promptImportUserLists(); break;
                         case 5: exportStatsSummaryToClipboard(); break;
-                        case 6: showDnsBoundaryInfoDialog(); break;
+                        case 6: showNoticeDialog(); break;
                     }
                 })
                 .setNegativeButton("關閉", null)
@@ -1526,14 +1558,137 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         }
     }
 
-    private void showDnsBoundaryInfoDialog() {
+    /** The usage notice (AppCopy.NOTICE); also the boundary/privacy explainer behind the Private DNS warning. */
+    private void showNoticeDialog() {
+        LinearLayout col = dialogColumn();
+        TextView code = new TextView(this);
+        code.setText(AppCopy.NOTICE_CODE);
+        code.setTextColor(UiPalette.TEXT_MUTED);
+        code.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        code.setTypeface(Typeface.MONOSPACE);
+        col.addView(code);
+        addNoticeClauses(col);
         new AlertDialog.Builder(this)
-                .setTitle("DNS-only 邊界與隱私保證")
-                .setMessage("1. 本 App 僅路由虛擬 DNS 位址，絕不接管非 DNS 流量、不進行 HTTPS MITM、不安裝 CA 憑證、不收集遙測。\n\n"
-                        + "2. 若系統「私人 DNS」設為指定主機名稱，系統會繞過本機 VPN 的 DNS 查詢，請將私人 DNS 設為關閉。\n\n"
-                        + "3. 固有限制：若 App 內建自有 DoH/DoT、直接連線 IP，或把廣告與正片放在同一網域（例如串流內插廣告），DNS 層無法分離攔截。")
+                .setTitle("使用聲明")
+                .setView(scrollOf(col))
                 .setPositiveButton("了解", null)
                 .show();
+    }
+
+    private void showAboutDialog() {
+        LinearLayout col = dialogColumn();
+        col.addView(reportHeader("01 · 版本資訊", "VERSION"));
+        addReportRow(col, "版本", versionLabel(), true, dp(96));
+        for (String line : AppCopy.VERSION_LINES) col.addView(bodyLine(line));
+
+        col.addView(reportHeader("02 · 系統規格", "SPEC"), lpMatchWrap(0, dp(20), 0, dp(2)));
+        String[][] spec = AppCopy.specRows(BlocklistEngine.getInstance().getActiveSnapshot().size());
+        for (int i = 0; i < spec.length; i++) addReportRow(col, spec[i][0], spec[i][1], i == 0, dp(120));
+
+        col.addView(reportHeader("03 · 使用聲明", AppCopy.NOTICE_CODE), lpMatchWrap(0, dp(20), 0, 0));
+        addNoticeClauses(col);
+
+        col.addView(reportHeader("04 · 隨機一句", "RANDOM"), lpMatchWrap(0, dp(20), 0, 0));
+        for (String line : AppCopy.pickRandom(new java.util.Random(), 2)) col.addView(bodyLine(line));
+
+        new AlertDialog.Builder(this)
+                .setTitle("關於 AdShield")
+                .setView(scrollOf(col))
+                .setPositiveButton("知道了", null)
+                .show();
+    }
+
+    @SuppressWarnings("deprecation") // versionCode is the only option below API 28
+    private String versionLabel() {
+        try {
+            PackageInfo pi = getPackageManager().getPackageInfo(getPackageName(), 0);
+            long code = Build.VERSION.SDK_INT >= 28 ? pi.getLongVersionCode() : pi.versionCode;
+            return pi.versionName + "（" + code + "）";
+        } catch (PackageManager.NameNotFoundException e) {
+            return "—";
+        }
+    }
+
+    private String periodLabel() {
+        switch (statsRange) {
+            case TODAY: return "今日";
+            case LAST_7_DAYS: return "近 7 日";
+            case LAST_30_DAYS: return "近 30 日";
+            default: return "全部保留";
+        }
+    }
+
+    private LinearLayout dialogColumn() {
+        LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(24), dp(8), dp(24), dp(8));
+        return col;
+    }
+
+    private ScrollView scrollOf(View content) {
+        ScrollView sv = new ScrollView(this);
+        sv.addView(content);
+        return sv;
+    }
+
+    /** Report-style section header: title on the left, a small monospace code on the right. */
+    private LinearLayout reportHeader(String title, String code) {
+        LinearLayout h = new LinearLayout(this);
+        h.setOrientation(LinearLayout.HORIZONTAL);
+        h.setGravity(Gravity.CENTER_VERTICAL);
+        h.addView(cardTitle(title), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView c = new TextView(this);
+        c.setText(code);
+        c.setTextColor(UiPalette.TEXT_MUTED);
+        c.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        c.setTypeface(Typeface.MONOSPACE);
+        h.addView(c);
+        return h;
+    }
+
+    /** Label | value row with a hairline above all but the first; an empty label spans the full width. */
+    private void addReportRow(LinearLayout parent, String label, String value, boolean first, int labelWidth) {
+        if (!first) parent.addView(hairline());
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(8), 0, dp(8));
+        if (!label.isEmpty()) {
+            TextView k = new TextView(this);
+            k.setText(label);
+            k.setTextColor(UiPalette.TEXT_SECONDARY);
+            k.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            k.setPadding(0, 0, dp(8), 0);
+            row.addView(k, new LinearLayout.LayoutParams(labelWidth, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        TextView v = new TextView(this);
+        v.setText(value);
+        v.setTextColor(UiPalette.TEXT_PRIMARY);
+        v.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        v.setLineSpacing(0f, 1.2f);
+        row.addView(v, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        parent.addView(row);
+    }
+
+    private TextView bodyLine(String text) {
+        TextView t = new TextView(this);
+        t.setText(text);
+        t.setTextColor(UiPalette.TEXT_SECONDARY);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        t.setLineSpacing(0f, 1.2f);
+        t.setPadding(0, dp(6), 0, 0);
+        return t;
+    }
+
+    private void addNoticeClauses(LinearLayout parent) {
+        for (String[] clause : AppCopy.NOTICE) {
+            TextView title = new TextView(this);
+            title.setText(clause[0]);
+            title.setTextColor(UiPalette.TEXT_PRIMARY);
+            title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            title.setTypeface(UiType.SEMIBOLD);
+            parent.addView(title, lpMatchWrap(0, dp(12), 0, 0));
+            parent.addView(bodyLine(clause[1]));
+        }
     }
 
     private void promptTargetPackage() {
@@ -1632,7 +1787,8 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
                 runOnUiThread(() -> {
                     if (isFinishing()) return;
                     loading.dismiss();
-                    String msg = token.isCancelled() ? "已取消檢查" : ("檢查失敗：" + e.getMessage());
+                    String msg = token.isCancelled() ? "已取消檢查"
+                            : ("檢查失敗：" + e.getMessage() + "\n" + AppCopy.TOAST_UPDATE_FAILED);
                     Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
                 });
             }
@@ -1673,14 +1829,16 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
                 runOnUiThread(() -> {
                     if (isFinishing()) return;
                     progress.dismiss();
-                    Toast.makeText(this, "規則已熱更新至 " + snap.version + "（" + snap.size() + " 條）", Toast.LENGTH_LONG).show();
+                    Toast.makeText(this, "規則已熱更新至 " + snap.version + "（" + snap.size() + " 條）\n"
+                            + AppCopy.TOAST_HOT_SWAP, Toast.LENGTH_LONG).show();
                     refreshUi();
                 });
             } catch (Exception e) {
                 runOnUiThread(() -> {
                     if (isFinishing()) return;
                     progress.dismiss();
-                    String msg = token.isCancelled() ? "已取消下載，維持原規則" : ("更新失敗（維持原規則）：" + e.getMessage());
+                    String msg = token.isCancelled() ? "已取消下載，維持原規則"
+                            : ("更新失敗（維持原規則）：" + e.getMessage() + "\n" + AppCopy.TOAST_UPDATE_FAILED);
                     Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
                 });
             }
@@ -1690,7 +1848,8 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
     private void performRollbackToPrevious() {
         try {
             BlocklistEngine.RuleSnapshot snap = RuleUpdateManager.rollbackToPrevious(getFilesDir());
-            Toast.makeText(this, "已回退至上一版規則：" + snap.version + "（" + snap.size() + " 條）", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "已回退至上一版規則：" + snap.version + "（" + snap.size() + " 條）\n"
+                    + AppCopy.TOAST_ROLLBACK, Toast.LENGTH_LONG).show();
             refreshUi();
         } catch (Exception e) {
             Toast.makeText(this, "回退失敗：" + e.getMessage(), Toast.LENGTH_LONG).show();
@@ -1700,7 +1859,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
     private void performResetToBuiltIn() {
         RuleUpdateManager.resetToBuiltIn(getFilesDir());
         BlocklistEngine.RuleSnapshot snap = BlocklistEngine.getInstance().getActiveSnapshot();
-        Toast.makeText(this, "已恢復內建離線規則（" + snap.size() + " 條）", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "已恢復內建離線規則（" + snap.size() + " 條）\n" + AppCopy.TOAST_RESET, Toast.LENGTH_LONG).show();
         refreshUi();
     }
 
