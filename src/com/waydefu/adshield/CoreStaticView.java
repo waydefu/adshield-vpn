@@ -10,6 +10,7 @@ import android.graphics.PorterDuff;
 import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
+import android.os.Build;
 import android.view.View;
 
 /**
@@ -45,6 +46,9 @@ public final class CoreStaticView extends View {
         setClickable(true);
         setFocusable(true);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+        // API 26-27 HWUI drops a ComposeShader of two gradients (paint colour shows instead: a black
+        // ring) and ignores shadow layers on shapes; software draws both. Static view, so the cost is small.
+        if (Build.VERSION.SDK_INT < 28) setLayerType(LAYER_TYPE_SOFTWARE, null);
         applyDescription();
     }
 
@@ -222,7 +226,7 @@ public final class CoreStaticView extends View {
                     lit = state == State.ERROR && (i == 1 || i == SEGMENTS - 2);
             }
             paint.setShader(lit ? ringLit : ringIdle);
-            if (lit) paint.setShadowLayer(10f * d, 0f, 0f, alpha(tone, 0xCC)); // bloom (API 28+ on HW)
+            if (lit) paint.setShadowLayer(10f * d, 0f, 0f, alpha(tone, 0xCC)); // bloom
             canvas.drawArc(oval, -90f + i * 30f + 3f, 24f, false, paint);
             paint.clearShadowLayer();
         }

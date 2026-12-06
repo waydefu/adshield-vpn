@@ -817,8 +817,9 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             val.setMaxLines(1);
             val.setGravity(Gravity.CENTER);
             val.setAutoSizeTextTypeUniformWithConfiguration(18, 34, 1, TypedValue.COMPLEX_UNIT_SP);
-            // fixed height: autosize with wrap_content never grows back after shrinking
-            col.addView(val, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(44)));
+            // fixed height: autosize with wrap_content never grows back after shrinking;
+            // 48dp fits one 34sp Manrope line (1.37em)
+            col.addView(val, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
 
             TextView lbl = new TextView(this);
             lbl.setText(labels[i]);
