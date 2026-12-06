@@ -26,13 +26,13 @@ public final class TrendBarChartView extends View {
         super(context);
         float d = getResources().getDisplayMetrics().density;
 
-        blockedPaint.setColor(0xFFF43F5E);
-        allowedPaint.setColor(0xFF28374E);
-        gridPaint.setColor(0xFF1A2333);
+        blockedPaint.setColor(UiPalette.BLOCKED);
+        allowedPaint.setColor(UiPalette.ALLOWED);
+        gridPaint.setColor(UiPalette.HAIRLINE);
         gridPaint.setStrokeWidth(1f * d);
 
-        axisPaint.setColor(0xFF64748B);
-        axisPaint.setTextSize(10f * d);
+        axisPaint.setColor(UiPalette.TEXT_MUTED);
+        axisPaint.setTextSize(12f * d);
         axisPaint.setTextAlign(Paint.Align.CENTER);
 
         setFocusable(true);
@@ -112,7 +112,9 @@ public final class TrendBarChartView extends View {
                 canvas.drawRoundRect(barRect, radius, radius, blockedPaint);
             }
 
-            if (i < labels.length && (i == 0 || i == n - 1 || i % labelStep == 0)) {
+            // skip a step label that would sit next to the always-drawn last label (n=30: 28 vs 29)
+            boolean stepLabel = i % labelStep == 0 && n - 1 - i >= Math.max(1, labelStep / 2);
+            if (i < labels.length && (i == 0 || i == n - 1 || stepLabel)) {
                 canvas.drawText(labels[i], cx, h - 4f * d, axisPaint);
             }
         }

@@ -4,7 +4,6 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
-import android.graphics.Typeface;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -42,16 +41,16 @@ public final class DonutChartView extends View {
         arcPaint.setStrokeCap(Paint.Cap.BUTT);
 
         emptyRingPaint.setStyle(Paint.Style.STROKE);
-        emptyRingPaint.setColor(0xFF1F2B3E);
+        emptyRingPaint.setColor(UiPalette.HAIRLINE);
 
-        centerValPaint.setColor(0xFFF8FAFC);
+        centerValPaint.setColor(UiPalette.TEXT_PRIMARY);
         centerValPaint.setTextAlign(Paint.Align.CENTER);
-        centerValPaint.setTypeface(Typeface.DEFAULT_BOLD);
-        centerValPaint.setTextSize(20f * d);
+        centerValPaint.setTypeface(UiType.display(context));
+        centerValPaint.setTextSize(22f * d);
 
-        centerSubPaint.setColor(0xFF94A3B8);
+        centerSubPaint.setColor(UiPalette.TEXT_SECONDARY);
         centerSubPaint.setTextAlign(Paint.Align.CENTER);
-        centerSubPaint.setTextSize(11f * d);
+        centerSubPaint.setTextSize(12f * d);
 
         setFocusable(true);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);

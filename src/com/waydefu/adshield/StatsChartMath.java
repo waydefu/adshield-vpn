@@ -11,15 +11,15 @@ import java.util.Map;
  */
 public final class StatsChartMath {
 
-    public static final int[] PALETTE = new int[]{
-            0xFFF43F5E, // coral red
-            0xFF10B981, // emerald
-            0xFF38BDF8, // sky blue
-            0xFFF59E0B, // amber
-            0xFFA78BFA, // violet
-            0xFFFB923C, // orange
-            0xFF64748B  // slate (Other / fallback)
-    };
+    /** Categorical colours followed by the "Other" colour (last entry is always Other). */
+    public static final int[] PALETTE = buildPalette();
+
+    private static int[] buildPalette() {
+        int n = UiPalette.CATEGORICAL.length;
+        int[] p = java.util.Arrays.copyOf(UiPalette.CATEGORICAL, n + 1);
+        p[n] = UiPalette.CATEGORICAL_OTHER;
+        return p;
+    }
 
     public static final class Slice {
         public final String key;
