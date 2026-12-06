@@ -105,7 +105,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
     private TextView statsAllowedVal;
     private TextView statsRatioVal;
     private TextView statsRuleVal;
-    private TextView statsSubNote;
+    private String statsMetaFull = "";
     private DonutChartView providerDonut;
     private LinearLayout providerLegend;
     private DonutChartView categoryDonut;
@@ -371,18 +371,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         statRatioValue = bar[2];
         statRuleValue = bar[3];
 
-        TextView metaLink = new TextView(this);
-        metaLink.setText("ⓘ 統計口徑與細項");
-        metaLink.setTextColor(UiPalette.TEXT_SECONDARY);
-        metaLink.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        metaLink.setGravity(Gravity.CENTER);
-        metaLink.setMinimumHeight(dp(48));
-        metaLink.setOnClickListener(v -> new AlertDialog.Builder(this)
-                .setTitle("統計口徑與細項")
-                .setMessage(statMetaFull)
-                .setPositiveButton("知道了", null)
-                .show());
-        homeSection.addView(metaLink, lpMatchWrap(0, 0, 0, dp(8)));
+        homeSection.addView(makeMetaLink(() -> statMetaFull), lpMatchWrap(0, 0, 0, dp(8)));
 
         // 4. Live DNS Log Card
         LinearLayout logCard = makeCard();
@@ -603,11 +592,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         statsRatioVal = bar[2];
         statsRuleVal = bar[3];
 
-        statsSubNote = new TextView(this);
-        statsSubNote.setTextColor(UiPalette.TEXT_MUTED);
-        statsSubNote.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        statsSubNote.setGravity(Gravity.CENTER_HORIZONTAL);
-        statsSection.addView(statsSubNote, lpMatchWrap(0, dp(6), 0, dp(14)));
+        statsSection.addView(makeMetaLink(() -> statsMetaFull), lpMatchWrap(0, 0, 0, dp(6)));
 
         // Provider Donut Card
         LinearLayout provCard = statsCard();
@@ -832,7 +817,12 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             lbl.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             lbl.setGravity(Gravity.CENTER);
             lbl.setPadding(0, dp(2), 0, 0);
-            col.addView(lbl);
+            // one line at any font scale: a label too wide for its column shrinks instead of wrapping
+            lbl.setMaxLines(1);
+            lbl.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);
+            int lblH = (int) Math.ceil(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 18f,
+                    getResources().getDisplayMetrics())); // 1.5em of 12sp
+            col.addView(lbl, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, lblH + dp(2)));
 
             card.addView(col, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             vals[i] = val;
@@ -998,12 +988,12 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         statsAllowedVal.setText(String.valueOf(summary.allowed));
         statsRatioVal.setText(VpnStateStore.formatBlockRate(summary.blocked, summary.allowed));
         statsRuleVal.setText(VpnStateStore.formatRuleExecutionRate(summary.ruleBlockWrites, summary.ruleBlockAttempts));
-        statsSubNote.setText("失敗 " + summary.failed
+        statsMetaFull = "失敗 " + summary.failed
                 + " · 暫停放行 " + summary.paused
                 + " · 快取命中 " + summary.cacheHits
                 + " · 原始封包 " + summary.rawTotal
                 + "\n" + ruleExecutionLine(summary.ruleBlockWrites, summary.ruleBlockAttempts)
-                + "\n保留上限 30 日；來源依規則歸類，非發起 App 歸因，非廣告展示攔截率");
+                + "\n保留上限 30 日；來源依規則歸類，非發起 App 歸因，非廣告展示攔截率";
 
         // Provider Donut + Legend
         List<StatsChartMath.Slice> provSlices = StatsChartMath.buildSlices(summary.byProvider, 6, false);
@@ -1816,6 +1806,22 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             gd.setStroke(strokePx, stroke);
         }
         return gd;
+    }
+
+    /** "ⓘ 統計口徑與細項" link; the dialog reads the text on tap so it shows the latest refresh. */
+    private TextView makeMetaLink(java.util.function.Supplier<String> text) {
+        TextView link = new TextView(this);
+        link.setText("ⓘ 統計口徑與細項");
+        link.setTextColor(UiPalette.TEXT_SECONDARY);
+        link.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        link.setGravity(Gravity.CENTER);
+        link.setMinimumHeight(dp(48));
+        link.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle("統計口徑與細項")
+                .setMessage(text.get())
+                .setPositiveButton("知道了", null)
+                .show());
+        return link;
     }
 
     private int dp(int v) {
