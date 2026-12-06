@@ -36,7 +36,17 @@ public final class UiPalette {
     public static final int GLASS_EDGE = 0x1AFFFFFF;
     public static final int GLASS_SHEEN = 0x52FFFFFF;
     /** Centre alpha of the core's status-colour glow. */
-    public static final int CORE_GLOW_ALPHA = 0x33;
+    public static final int CORE_GLOW_ALPHA = 0x40;
+    /** How far a lit core segment falls toward BG on its shadow side (0..1). */
+    public static final float SHADE = 0.3f;
+
+    /** Opaque linear blend a -> b by t (0..1). */
+    public static int mix(int a, int b, float t) {
+        int r = Math.round(((a >> 16) & 0xFF) + (((b >> 16) & 0xFF) - ((a >> 16) & 0xFF)) * t);
+        int g = Math.round(((a >> 8) & 0xFF) + (((b >> 8) & 0xFF) - ((a >> 8) & 0xFF)) * t);
+        int bl = Math.round((a & 0xFF) + ((b & 0xFF) - (a & 0xFF)) * t);
+        return 0xFF000000 | (r << 16) | (g << 8) | bl;
+    }
 
     private static double lin(int c8) {
         double c = c8 / 255.0;

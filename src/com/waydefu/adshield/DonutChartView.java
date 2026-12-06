@@ -4,7 +4,6 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
-import android.graphics.Typeface;
 import android.view.MotionEvent;
 import android.view.View;
 
@@ -46,7 +45,7 @@ public final class DonutChartView extends View {
 
         centerValPaint.setColor(UiPalette.TEXT_PRIMARY);
         centerValPaint.setTextAlign(Paint.Align.CENTER);
-        centerValPaint.setTypeface(Typeface.DEFAULT_BOLD);
+        centerValPaint.setTypeface(UiType.LIGHT);
         centerValPaint.setTextSize(22f * d);
 
         centerSubPaint.setColor(UiPalette.TEXT_SECONDARY);

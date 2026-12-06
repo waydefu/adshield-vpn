@@ -8,7 +8,6 @@ import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
-import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -284,7 +283,8 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         appTitle.setText("AdShield");
         appTitle.setTextColor(UiPalette.TEXT_PRIMARY);
         appTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
-        appTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        appTitle.setTypeface(UiType.SEMIBOLD);
+        appTitle.setLetterSpacing(-0.01f);
         titleCol.addView(appTitle);
 
         TextView appSub = new TextView(this);
@@ -333,7 +333,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         heroHeadline = new TextView(this);
         heroHeadline.setTextColor(UiPalette.TEXT_PRIMARY);
         heroHeadline.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-        heroHeadline.setTypeface(Typeface.DEFAULT_BOLD);
+        heroHeadline.setTypeface(UiType.SEMIBOLD);
         heroHeadline.setGravity(Gravity.CENTER);
         hero.addView(heroHeadline, lpMatchWrap(0, dp(14), 0, dp(4)));
 
@@ -391,7 +391,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         logTitle.setText("即時 DNS 紀錄");
         logTitle.setTextColor(UiPalette.TEXT_PRIMARY);
         logTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-        logTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        logTitle.setTypeface(UiType.SEMIBOLD);
         logCard.addView(logTitle, lpMatchWrap(0, 0, 0, dp(10)));
 
         LinearLayout chipRow = new LinearLayout(this);
@@ -560,7 +560,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         t.setText(text);
         t.setTextColor(UiPalette.TEXT_PRIMARY);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(UiType.SEMIBOLD);
         return t;
     }
 
@@ -813,7 +813,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             val.setText("0");
             val.setTextColor(colors[i]);
             val.setTextSize(TypedValue.COMPLEX_UNIT_SP, 34);
-            val.setTypeface(Typeface.DEFAULT_BOLD);
+            val.setTypeface(UiType.LIGHT); // thin display numerals; size, not weight, carries emphasis
             val.setFontFeatureSettings("tnum");
             val.setMaxLines(1);
             val.setGravity(Gravity.CENTER);
@@ -975,7 +975,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         tv.setSelected(selected);
         int color = selected ? UiPalette.BRAND : UiPalette.TEXT_SECONDARY;
         tv.setTextColor(color);
-        tv.setTypeface(selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        tv.setTypeface(selected ? UiType.SEMIBOLD : UiType.REGULAR);
         LayerDrawable icon = (LayerDrawable) tv.getCompoundDrawables()[1];
         icon.getDrawable(0).setAlpha(selected ? 255 : 0);
         icon.getDrawable(1).setTint(color);
@@ -1107,7 +1107,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             val.setText(s.count + " (" + StatsChartMath.formatPercent(s.percent) + ")");
             val.setTextColor(UiPalette.TEXT_PRIMARY);
             val.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            val.setTypeface(Typeface.DEFAULT_BOLD);
+            val.setTypeface(UiType.MEDIUM);
             val.setFontFeatureSettings("tnum");
             row.addView(val);
 
@@ -1145,7 +1145,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             num.setText(idx + ".");
             num.setTextColor(idx <= 3 ? UiPalette.BLOCKED : UiPalette.TEXT_MUTED);
             num.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            num.setTypeface(Typeface.DEFAULT_BOLD);
+            num.setTypeface(UiType.MEDIUM);
             num.setFontFeatureSettings("tnum");
             num.setMinWidth(dp(24));
             row.addView(num);
@@ -1154,8 +1154,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             keyTv.setText(item.key);
             keyTv.setTextColor(UiPalette.TEXT_PRIMARY);
             keyTv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            keyTv.setTypeface(rankMode == RankMode.DOMAINS || rankMode == RankMode.RULES
-                    ? Typeface.MONOSPACE : Typeface.DEFAULT);
+            keyTv.setTypeface(UiType.REGULAR);
             keyTv.setSingleLine(true);
             keyTv.setEllipsize(TextUtils.TruncateAt.MIDDLE);
             row.addView(keyTv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -1164,7 +1163,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             cnt.setText(String.valueOf(item.count));
             cnt.setTextColor(UiPalette.BLOCKED);
             cnt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            cnt.setTypeface(Typeface.DEFAULT_BOLD);
+            cnt.setTypeface(UiType.MEDIUM);
             cnt.setFontFeatureSettings("tnum");
             cnt.setPadding(dp(8), 0, 0, 0);
             row.addView(cnt);
@@ -1249,7 +1248,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             dom.setText(e.domain);
             dom.setTextColor(e.isBlocked() ? UiPalette.TEXT_PRIMARY : UiPalette.TEXT_SECONDARY);
             dom.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            dom.setTypeface(Typeface.MONOSPACE);
+            dom.setTypeface(UiType.REGULAR);
             dom.setSingleLine(true);
             dom.setEllipsize(TextUtils.TruncateAt.MIDDLE);
             textCol.addView(dom);

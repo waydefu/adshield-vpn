@@ -78,6 +78,10 @@ public final class UiPaletteTest {
         check(LogRenderGate.shouldDefer(true, 100, 0), "touching defers");
         check(LogRenderGate.shouldDefer(false, 99, 100), "freeze window defers");
         check(!LogRenderGate.shouldDefer(false, 100, 100), "after freeze renders");
+        // Lit core segments still read on BG at their shadow end.
+        for (int tone : tones) min(UiPalette.mix(tone, UiPalette.BG, UiPalette.SHADE), UiPalette.BG, 3.0, "shaded segment " + Integer.toHexString(tone));
+        check(UiPalette.mix(0xFF000000, 0xFFFFFFFF, 0.5f) == 0xFF808080, "mix midpoint");
+        check(UiPalette.mix(UiPalette.BLOCKED, UiPalette.BG, 0f) == UiPalette.BLOCKED, "mix t=0");
         System.out.println("UiPaletteTest OK");
     }
 }
