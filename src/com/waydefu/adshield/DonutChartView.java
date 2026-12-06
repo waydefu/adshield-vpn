@@ -45,7 +45,7 @@ public final class DonutChartView extends View {
 
         centerValPaint.setColor(UiPalette.TEXT_PRIMARY);
         centerValPaint.setTextAlign(Paint.Align.CENTER);
-        centerValPaint.setTypeface(UiType.LIGHT);
+        centerValPaint.setTypeface(UiType.display(context));
         centerValPaint.setTextSize(22f * d);
 
         centerSubPaint.setColor(UiPalette.TEXT_SECONDARY);

@@ -37,6 +37,8 @@ public final class UiPalette {
     public static final int GLASS_SHEEN = 0x52FFFFFF;
     /** Centre alpha of the core's status-colour glow. */
     public static final int CORE_GLOW_ALPHA = 0x40;
+    /** Core gem body when there is no status tone (off / error). */
+    public static final int GEM_NEUTRAL = 0xFF5C5C6A;
     /** How far a lit core segment falls toward BG on its shadow side (0..1). */
     public static final float SHADE = 0.3f;
 

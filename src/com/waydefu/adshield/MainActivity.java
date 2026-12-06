@@ -283,8 +283,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         appTitle.setText("AdShield");
         appTitle.setTextColor(UiPalette.TEXT_PRIMARY);
         appTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
-        appTitle.setTypeface(UiType.SEMIBOLD);
-        appTitle.setLetterSpacing(-0.01f);
+        appTitle.setTypeface(UiType.wordmark(this));
         titleCol.addView(appTitle);
 
         TextView appSub = new TextView(this);
@@ -813,7 +812,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             val.setText("0");
             val.setTextColor(colors[i]);
             val.setTextSize(TypedValue.COMPLEX_UNIT_SP, 34);
-            val.setTypeface(UiType.LIGHT); // thin display numerals; size, not weight, carries emphasis
+            val.setTypeface(UiType.display(this)); // thin display numerals; size, not weight, carries emphasis
             val.setFontFeatureSettings("tnum");
             val.setMaxLines(1);
             val.setGravity(Gravity.CENTER);

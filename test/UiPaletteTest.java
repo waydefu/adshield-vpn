@@ -80,6 +80,10 @@ public final class UiPaletteTest {
         check(!LogRenderGate.shouldDefer(false, 100, 100), "after freeze renders");
         // Lit core segments still read on BG at their shadow end.
         for (int tone : tones) min(UiPalette.mix(tone, UiPalette.BG, UiPalette.SHADE), UiPalette.BG, 3.0, "shaded segment " + Integer.toHexString(tone));
+        // Glyph on the brightest part of the smoked-glass gem; check mark on its mid tone.
+        int[] bodies = {UiPalette.PROTECTED, UiPalette.PAUSED, UiPalette.GEM_NEUTRAL};
+        for (int b : bodies) min(UiPalette.TEXT_PRIMARY, UiPalette.mix(b, UiPalette.BG, 0.3f), 3.0, "glyph on gem " + Integer.toHexString(b));
+        min(UiPalette.PROTECTED, UiPalette.mix(UiPalette.PROTECTED, UiPalette.BG, 0.5f), 3.0, "check on gem");
         check(UiPalette.mix(0xFF000000, 0xFFFFFFFF, 0.5f) == 0xFF808080, "mix midpoint");
         check(UiPalette.mix(UiPalette.BLOCKED, UiPalette.BG, 0f) == UiPalette.BLOCKED, "mix t=0");
         System.out.println("UiPaletteTest OK");
