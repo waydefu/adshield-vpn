@@ -26,6 +26,8 @@ public final class CoreStaticView extends View {
     private static final int TICKS = 72;
     private static final int SEGMENTS = 12;
     private static final float INV_SQRT2 = 0.70710677f;
+    /** Gem table (flat top face) radius as a fraction of the gem radius; the rest is bevel. */
+    private static final float TABLE = 0.68f;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF oval = new RectF();
@@ -34,7 +36,7 @@ public final class CoreStaticView extends View {
     private final float d;
     private State state = State.OFF;
 
-    private Shader glow, well, wellLip, innerGlow, ringLit, ringIdle, gemBody, gloss, gemEdge;
+    private Shader glow, well, wellShade, wellLight, innerGlow, ringLit, ringIdle, gemBody, spec, gemEdge;
     private int shaderKey;
 
     public CoreStaticView(Context context) {
@@ -98,13 +100,20 @@ public final class CoreStaticView extends View {
         }
     }
 
-    /** Light-across-width profile of a round tube, used as a multiplier on the ring colour. */
+    /** Light-across-width profile of a round tube (dark rims, hot core), a multiplier on the ring colour. */
     private static Shader tube(float rr, float sw) {
         float ro = rr + sw / 2f;
         return new RadialGradient(0f, 0f, ro,
-                new int[]{0xFF707070, 0xFF707070, 0xFFFFFFFF, 0xFFB0B0B0, 0xFF505050},
-                new float[]{0f, (rr - sw / 2f) / ro, (rr - sw * 0.15f) / ro, (rr + sw * 0.2f) / ro, 1f},
+                new int[]{0xFF262626, 0xFF262626, 0xFF9A9A9A, 0xFFFFFFFF, 0xFFC8C8C8, 0xFF6A6A6A, 0xFF1E1E1E},
+                new float[]{0f, (rr - sw / 2f) / ro, (rr - sw * 0.3f) / ro, (rr - sw * 0.05f) / ro,
+                        (rr + sw * 0.15f) / ro, (rr + sw * 0.36f) / ro, 1f},
                 Shader.TileMode.CLAMP);
+    }
+
+    /** A soft band along the inside of the well wall, kept only where {@code side} is opaque. */
+    private static Shader wallBand(float wr, int color, Shader side) {
+        return new ComposeShader(new RadialGradient(0f, 0f, wr, new int[]{color & 0xFFFFFF, color & 0xFFFFFF, color},
+                new float[]{0f, 0.72f, 1f}, Shader.TileMode.CLAMP), side, PorterDuff.Mode.DST_IN);
     }
 
     private void buildShaders(float w, float r, float rr, float sw, float wr, float hr, int tone) {
@@ -117,30 +126,33 @@ public final class CoreStaticView extends View {
             glow = new RadialGradient(0f, 0f, w / 2f,
                     new int[]{alpha(tone, UiPalette.CORE_GLOW_ALPHA), alpha(tone, 0)}, null, Shader.TileMode.CLAMP);
             innerGlow = new RadialGradient(0f, 0f, wr,
-                    new int[]{alpha(tone, 0x47), alpha(tone, 0x14), alpha(tone, 0)},
+                    new int[]{alpha(tone, 0x52), alpha(tone, 0x1A), alpha(tone, 0)},
                     new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP);
             ringLit = new ComposeShader(tube(rr, sw), new LinearGradient(-rr, -rr, rr, rr,
-                    new int[]{UiPalette.mix(tone, 0xFFFFFFFF, 0.4f), tone, UiPalette.mix(tone, UiPalette.BG, UiPalette.SHADE)},
-                    new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP), PorterDuff.Mode.MULTIPLY);
+                    new int[]{UiPalette.mix(tone, 0xFFFFFFFF, 0.5f), tone, UiPalette.mix(tone, UiPalette.BG, UiPalette.SHADE)},
+                    new float[]{0f, 0.4f, 1f}, Shader.TileMode.CLAMP), PorterDuff.Mode.MULTIPLY);
         }
         ringIdle = new ComposeShader(tube(rr, sw), new LinearGradient(-rr, -rr, rr, rr,
-                new int[]{UiPalette.mix(UiPalette.IDLE, 0xFFFFFFFF, 0.3f), UiPalette.IDLE, UiPalette.IDLE},
-                new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP), PorterDuff.Mode.MULTIPLY);
-        // recessed well: concave, so it is dark toward the light and catches light on the far side
-        well = new LinearGradient(-wr, -wr, wr, wr, new int[]{0xFF030305, 0xFF0A0A0F, 0xFF1C1C25},
-                new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
-        wellLip = new LinearGradient(-wr, -wr, wr, wr, new int[]{0x00FFFFFF, 0x00FFFFFF, 0x47FFFFFF},
+                new int[]{UiPalette.mix(UiPalette.IDLE, 0xFFFFFFFF, 0.35f), UiPalette.IDLE, UiPalette.IDLE},
+                new float[]{0f, 0.4f, 1f}, Shader.TileMode.CLAMP), PorterDuff.Mode.MULTIPLY);
+        // concave well: its wall is in shadow under the light and lit on the far side
+        well = new LinearGradient(-wr, -wr, wr, wr, new int[]{0xFF000000, 0xFF08080C, 0xFF2C2C38},
                 new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP);
-        // convex smoked-glass gem lit from the top-left
-        gemBody = new RadialGradient(-0.3f * hr, -0.4f * hr, 1.6f * hr,
-                new int[]{UiPalette.mix(body, UiPalette.BG, 0.3f), UiPalette.mix(body, UiPalette.BG, 0.62f),
-                        UiPalette.mix(body, UiPalette.BG, 0.86f)},
+        wellShade = wallBand(wr, 0xCC000000, new LinearGradient(-wr, -wr, wr, wr,
+                new int[]{0xFF000000, 0x00000000}, new float[]{0f, 0.55f}, Shader.TileMode.CLAMP));
+        wellLight = wallBand(wr, 0x4DFFFFFF, new LinearGradient(-wr, -wr, wr, wr,
+                new int[]{0x00000000, 0x00000000, 0xFF000000}, new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP));
+        // cut gem: flat table of smoked glass inside six bevels, a soft specular spot toward the light
+        float ti = TABLE * hr;
+        gemBody = new RadialGradient(-0.3f * ti, -0.4f * ti, 1.7f * ti,
+                new int[]{UiPalette.mix(body, UiPalette.BG, 0.32f), UiPalette.mix(body, UiPalette.BG, 0.6f),
+                        UiPalette.mix(body, UiPalette.BG, 0.84f)},
                 new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
-        gloss = new LinearGradient(0f, -hr, 0f, -0.42f * hr, 0x40FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP);
-        int edge = tone != 0 && state != State.ERROR ? UiPalette.mix(tone, 0xFFFFFFFF, 0.55f) : UiPalette.SILVER;
+        spec = new RadialGradient(-0.42f * hr, -0.55f * hr, 0.62f * hr, 0x73FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP);
+        int edge = tone != 0 && state != State.ERROR ? UiPalette.mix(tone, 0xFFFFFFFF, 0.6f) : UiPalette.SILVER;
         gemEdge = new LinearGradient(-hr, -hr, hr, hr,
-                new int[]{edge, alpha(edge, 0x8C), alpha(edge, 0x26)},
-                new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
+                new int[]{edge, alpha(edge, 0x59), alpha(edge, 0)},
+                new float[]{0f, 0.45f, 0.8f}, Shader.TileMode.CLAMP);
     }
 
     @Override
@@ -148,7 +160,7 @@ public final class CoreStaticView extends View {
         float w = getWidth();
         float r = w / 2f - 4f * d;
         float rr = 0.78f * r;
-        float sw = 8f * d;
+        float sw = 9f * d;
         float wr = rr - sw / 2f - 3f * d;
         float hr = 0.42f * r;
         boolean off = state == State.OFF || state == State.ERROR;
@@ -176,11 +188,11 @@ public final class CoreStaticView extends View {
             float len = (i % 6 == 0 ? 10f : 6f) * d;
             float c = (float) Math.cos(Math.toRadians(deg));
             float s = (float) Math.sin(Math.toRadians(deg));
-            paint.setColor(UiPalette.mix(UiPalette.BG, tickBase, 0.45f + 0.55f * Math.max(0f, facing(deg))));
+            paint.setColor(UiPalette.mix(UiPalette.BG, tickBase, 0.22f + 0.78f * Math.max(0f, facing(deg))));
             canvas.drawLine(c * (r - len), s * (r - len), c * r, s * r, paint);
         }
 
-        // 2. recessed well, its far lip catching the light, lit from inside by the gem
+        // 2. recessed well, lit from inside by the gem; soft wall bands rather than a lip stroke
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(0xFF000000);
         paint.setShader(well);
@@ -189,10 +201,11 @@ public final class CoreStaticView extends View {
             paint.setShader(innerGlow);
             canvas.drawCircle(0f, 0f, wr, paint);
         }
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(1.5f * d);
-        paint.setShader(wellLip);
+        paint.setShader(wellShade);
         canvas.drawCircle(0f, 0f, wr, paint);
+        paint.setShader(wellLight);
+        canvas.drawCircle(0f, 0f, wr, paint);
+        paint.setStyle(Paint.Style.STROKE);
 
         // 3. tubular segmented ring; segment i spans [i*30+3, i*30+27] deg from the top (-90).
         // butt caps: round caps would close the 6-degree gaps between segments
@@ -209,41 +222,50 @@ public final class CoreStaticView extends View {
                     lit = state == State.ERROR && (i == 1 || i == SEGMENTS - 2);
             }
             paint.setShader(lit ? ringLit : ringIdle);
-            if (lit) paint.setShadowLayer(8f * d, 0f, 0f, alpha(tone, 0xA6)); // bloom (API 28+ on HW)
+            if (lit) paint.setShadowLayer(10f * d, 0f, 0f, alpha(tone, 0xCC)); // bloom (API 28+ on HW)
             canvas.drawArc(oval, -90f + i * 30f + 3f, 24f, false, paint);
             paint.clearShadowLayer();
         }
 
-        // 4. gem: shadow cast down-right into the well, body, shaded facets, gloss, edge
+        // 4. gem: shadow cast down-right into the well, bevels shaded by how they face the light,
+        // smoked-glass table, specular spot, rim light
         hexPath(hr);
         paint.setShader(null);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(0xFF000000);
-        paint.setShadowLayer(9f * d, 3f * d, 6f * d, 0xE6000000);
+        paint.setShadowLayer(12f * d, 5f * d, 9f * d, 0xF2000000);
         canvas.drawPath(hex, paint);
         paint.clearShadowLayer();
-        paint.setShader(gemBody);
-        canvas.drawPath(hex, paint);
-        paint.setShader(null);
+        int body = tone != 0 && state != State.ERROR ? tone : UiPalette.GEM_NEUTRAL;
+        float lift = off ? 0.3f : 0.5f; // an off gem catches less light so it still reads as off
+        float ti = TABLE * hr;
         for (int i = 0; i < 6; i++) {
-            float f = facing(-60 + 60 * i); // facet i lies between vertices i and i+1
-            paint.setColor(f > 0 ? alpha(0xFFFFFF, Math.round(255 * 0.14f * f))
-                    : alpha(0x000000, Math.round(255 * 0.38f * -f)));
+            int j = (i + 1) % 6;
+            float f = facing(-60 + 60 * i); // bevel i lies between vertices i and i+1
+            paint.setColor(f > 0 ? UiPalette.mix(body, 0xFFFFFFFF, lift * f) : UiPalette.mix(body, UiPalette.BG, 0.3f - 0.5f * f));
             glyph.reset();
-            glyph.moveTo(0f, 0f);
-            glyph.lineTo(vx(hr, i), vy(hr, i));
-            glyph.lineTo(vx(hr, (i + 1) % 6), vy(hr, (i + 1) % 6));
+            glyph.moveTo(vx(hr, i), vy(hr, i));
+            glyph.lineTo(vx(hr, j), vy(hr, j));
+            glyph.lineTo(vx(ti, j), vy(ti, j));
+            glyph.lineTo(vx(ti, i), vy(ti, i));
             glyph.close();
             canvas.drawPath(glyph, paint);
         }
         paint.setColor(0xFF000000); // shader draws take their alpha from the paint colour
+        paint.setShader(gemBody);
+        glyph.reset();
+        for (int i = 0; i < 6; i++) {
+            if (i == 0) glyph.moveTo(vx(ti, i), vy(ti, i)); else glyph.lineTo(vx(ti, i), vy(ti, i));
+        }
+        glyph.close();
+        canvas.drawPath(glyph, paint);
         canvas.save();
         canvas.clipPath(hex);
-        paint.setShader(gloss);
-        canvas.drawRect(-hr, -hr, hr, -0.42f * hr, paint);
+        paint.setShader(spec);
+        canvas.drawCircle(-0.42f * hr, -0.55f * hr, 0.62f * hr, paint);
         canvas.restore();
         paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeWidth(1.5f * d);
+        paint.setStrokeWidth(1.25f * d);
         paint.setStrokeJoin(Paint.Join.ROUND);
         paint.setShader(gemEdge);
         canvas.drawPath(hex, paint);
