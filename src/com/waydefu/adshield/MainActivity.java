@@ -478,7 +478,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         card.addView(hairline());
 
         TextView aboutSubtitle = new TextView(this);
-        aboutSubtitle.setText("版本 " + versionLabel() + " · 使用聲明 · 系統規格");
+        aboutSubtitle.setText("版本 " + versionLabel() + " · 使用聲明");
         card.addView(makeSettingRow("關於", aboutSubtitle, makeTag("查看 ›"), v -> showAboutDialog()));
     }
 
