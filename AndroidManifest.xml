@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.waydefu.adshield"
-    android:versionCode="12"
-    android:versionName="2.0.0-rc9">
+    android:versionCode="13"
+    android:versionName="2.0.0-rc10">
 
     <uses-sdk
         android:minSdkVersion="26"
