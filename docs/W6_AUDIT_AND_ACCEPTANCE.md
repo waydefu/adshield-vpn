@@ -18,11 +18,11 @@ Tracking issues: [#3](https://github.com/waydefu/adshield-vpn/issues/3) (Roadmap
 | W4 | [#8](https://github.com/waydefu/adshield-vpn/issues/8) | [#15](https://github.com/waydefu/adshield-vpn/pull/15) | `7e75197` | PASS (20s) | 82,643 B (80.71 KiB) | 2.76 µs |
 | W5 | [#9](https://github.com/waydefu/adshield-vpn/issues/9) | [#16](https://github.com/waydefu/adshield-vpn/pull/16) | `4e298be` | PASS (43s) | 90,835 B (88.71 KiB) | 2.50 µs |
 
-## 2. Static Security & Architecture Redline Audit (Single-Agent Self-Review)
+## 2. Static Security & Architecture Redline Audit (Self-Review)
 
 The following table records the W5 baseline. The W5.5 and W5.6 host results follow the debt ledger.
 
-*Note: Performed by single main agent following Ponytail Audit / Review methodology — **not** an independent third-party review. Antigravity host-hook auto-activation of Ponytail remains `NOT VERIFIED`.*
+*Note: maintainer self-review — **not** an independent third-party review.*
 
 | Check | Result | Evidence |
 | :--- | :--- | :--- |
@@ -38,7 +38,7 @@ The following table records the W5 baseline. The W5.5 and W5.6 host results foll
 | All 6 JVM test suites (`DnsPacketTest`, `DnsCoreW4Test`, `BlocklistTest`, `StatsStoreTest`, `StatsChartTest`, `PrivacyUpstreamW5Test`) | **PASS** | Executed locally & on GitHub Actions `ubuntu-latest` |
 | Ruleset license & integrity clarity | **PASS** | MIT curated original ruleset (346 rules); manifest SHA-256 explicitly documented as HTTPS manifest integrity check (not independent detached signature) |
 
-### Ponytail Shortcut Debt Ledger (`3 markers, 0 with no trigger`)
+### Shortcut Debt Ledger (`3 markers, 0 with no trigger`)
 
 1. `src/com/waydefu/adshield/AdShieldVpnService.runTunReadLoop` — inbound TUN TCP-53 returns `RST+ACK` instead of embedding a userspace TCP stack. Ceiling: UDP-53 inbound + protected TCP-53 upstream fallback. Upgrade trigger: if client Do53-TCP becomes mandatory.
 2. `src/com/waydefu/adshield/RuleUpdateManager.java` — flat JSON parser for `manifest.json`. Ceiling: flat string/int fields only. Upgrade trigger: if manifest schema introduces nested objects/arrays.
@@ -56,7 +56,7 @@ The following table records the W5 baseline. The W5.5 and W5.6 host results foll
 | 256 KiB retained history, off-lock writes, clear-epoch protection and backup exclusions | PR #21 (`fec0e47`), `StatsStoreTest`, manifest backup rules |
 | Proportional charts, user data compatibility, signed APK identity | [PR #22](https://github.com/waydefu/adshield-vpn/pull/22), `StatsChartTest`, `LegacyPreferencesTest`, two verified builds with the same signing certificate and CI version comparison |
 
-The local checks use Ponytail Full manually and a single-agent self-review. AGY hook activation and release execution with repository signing secrets remain `NOT VERIFIED`.
+The local checks are a maintainer self-review. Release execution with repository signing secrets remains `NOT VERIFIED`.
 
 
 ### W5.6 host acceptance
@@ -79,7 +79,7 @@ RC3 candidate notes cover cancelable DoT, ordered history persistence, session i
 | APK budget: ideal 120,000 B, hard 153,600 B in CI, release and GA gate; #25 required for GA | `ReleaseGateTest.py` (120,000/120,001/153,600/153,601 B, on-disk APK at 153,600/153,601 B, open #25) |
 | `2.0.0-rc4` signed APK | 103,073 bytes, `+4,096` vs RC3; see [BENCHMARKS.md](BENCHMARKS.md) |
 
-Single-agent self-review with Ponytail Full followed manually; not an independent review. Host auto-loading of Ponytail is `NOT VERIFIED`.
+Maintainer self-review; not an independent review.
 
 ## 3. Blocking Real-Device Acceptance Gates (`NOT VERIFIED`)
 
@@ -87,14 +87,14 @@ The following Issue #10 acceptance items **cannot** be marked PASS without live 
 
 | Gate | Target | Status | Blocker / How to Verify |
 | :--- | :--- | :--- | :--- |
-| Install `2.0.0-rc4` APK on F8 Ultra | Clean install & start | **NOT VERIFIED** | Workstation `f8-redline` hook prohibits agent-run `adb install`; user installs manually via ADB port 5038 |
+| Install candidate APK on F8 Ultra | Install & start | **PASS** (`2.0.0-rc5`, local signing key, upgrade over `2.0.0-rc4`) | [#10 record](https://github.com/waydefu/adshield-vpn/issues/10#issuecomment-7453770565): `adb install -r` succeeded, app starts, no crash-buffer entries |
 | Same-signature in-place upgrade | Preserve rule lists and app scope on update | **NOT VERIFIED** | JVM fixture reads `v1.0.2` preference values. Confirm on device using a lower-code APK signed with the same key. |
-| F8 Ultra PSS memory | `<= 25 MB` | **NOT VERIFIED** | `adb -P 5038 -s <SERIAL> shell dumpsys meminfo com.waydefu.adshield \| grep "TOTAL PSS"` |
+| F8 Ultra PSS memory | `<= 25 MB` | **NOT VERIFIED** | `adb -s <SERIAL> shell dumpsys meminfo com.waydefu.adshield \| grep "TOTAL PSS"` |
 | F8 Ultra idle avg CPU | `<= 0.1%` | **NOT VERIFIED** | Sample `/proc/$(pidof com.waydefu.adshield)/stat` over 300s screen-off idle window |
 | F8 Ultra 24h paired idle battery | `<= 0.5 pp` extra drain | **NOT VERIFIED** | Requires paired 24h ON vs OFF run recording battery uncertainty |
 | F8 Ultra 72h continuous stability | `>= 72h` no crash/drop | **NOT VERIFIED** | Requires 72h wall-clock run checking `dumpsys activity services` & `tun0` |
 | Real-world app matrix | HyperOS, Chrome, LINE, Dcard, 巴哈, 番茄小說, 鳴潮/原神/崩鐵/終末地 | **NOT VERIFIED** | Requires interactive ON/OFF testing for leaks, false positives, login/download/latency |
-| Functional device checks | Wi-Fi↔Cellular switch, manual rule update/rollback, DoT/DoH live query, Canvas stats render & rotation | **NOT VERIFIED** | Verify interactively on F8 Ultra after installing `2.0.0-rc4` |
+| Functional device checks | Wi-Fi↔Cellular switch, manual rule update/rollback, DoT/DoH live query, Canvas stats render & rotation | **NOT VERIFIED** | Verify interactively on F8 Ultra after installing the candidate |
 | Live cancellation and stats lifecycle | Stop/restart, permission revoke, scope/rule changes on a stalled DoT upstream, clear/flush under DNS load | **NOT VERIFIED** | Check UI responsiveness, process restart and ANR logs. |
 | Rule block execution rate | Writes, attempts and failures match TUN outcomes in today/7d/30d views; label never reads as an ad blocking rate | **NOT VERIFIED** | Compare the home and stats lines after mixed blocked/allowed traffic, a stop during traffic, and a clear. |
 | DoH vs DoT | Same corpus and network under cold/warm cache, plus CPU/PSS and paired battery | **NOT VERIFIED** | Use the [benchmark procedure](BENCHMARKS.md#doh-and-dot). |

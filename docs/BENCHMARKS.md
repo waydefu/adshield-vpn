@@ -6,7 +6,7 @@
 | :--- | :--- | :--- |
 | Signed APK size | Exact bytes + KiB (`1024 B`) & KB (`1000 B`) | `stat -c%s build/adshield-release.apk` after `./build.sh` (zipaligned + v2/v3 signed) |
 | Rule match latency | Microseconds (`us`) P50 / P95 / P99 | `java -cp build/test_classes:build/classes RuleMatchBenchmark res/raw/blocklist.txt` (20k warmup + 100k mixed lookups) |
-| Memory (PSS) | MB (`TOTAL PSS` KiB ÷ 1024) | `adb -P 5038 -s <SERIAL> shell dumpsys meminfo com.waydefu.adshield \| grep "TOTAL PSS"` |
+| Memory (PSS) | MB (`TOTAL PSS` KiB ÷ 1024) | `adb -s <SERIAL> shell dumpsys meminfo com.waydefu.adshield \| grep "TOTAL PSS"` |
 | Idle avg CPU | `%` of **1 CPU core** (`delta_ticks / (clk_tck * wall_s) * 100`) and `%` of **total 8-core capacity** (÷ 8), both reported | Sample `/proc/<pid>/stat` fields 14+15 (`utime+stime`) at `t=0` and `t=300s` with screen off |
 | 24h extra idle battery | Percentage points (`pp`) | Paired 24h idle drain on POCO F8 Ultra (VPN ON vs VPN OFF, same Wi-Fi/airplane/radio conditions, repeated & uncertainty recorded) |
 | 72h stability | Hours without crash/ANR/TUN drop | Check `dumpsys activity services com.waydefu.adshield` `createTime`, `tun0` presence, and zero `AndroidRuntime` crashes |

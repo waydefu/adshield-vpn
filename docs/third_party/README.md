@@ -2,7 +2,7 @@
 
 | Asset | Source | License | Use |
 |---|---|---|---|
-| `res/font/manrope_light.ttf`, `res/font/manrope_semibold.ttf` | [Manrope](https://github.com/googlefonts/manrope) variable font from `google/fonts` `ofl/manrope/Manrope[wght].ttf` | SIL OFL 1.1 ([Manrope-OFL.txt](Manrope-OFL.txt)); no Reserved Font Name | Static instances (wght 300 / 600) subset with fontTools: Light keeps Basic Latin, `·`, `—`, `kern`/`tnum` for display numerals; SemiBold keeps only `AdShield` for the wordmark. The name table (copyright + license) is kept in both files. |
+| `res/font/manrope_light.ttf`, `res/font/manrope_semibold.ttf` | [Manrope](https://github.com/googlefonts/manrope) variable font from `google/fonts` `ofl/manrope/Manrope[wght].ttf` | SIL OFL 1.1 ([`res/raw/manrope_ofl.txt`](../../res/raw/manrope_ofl.txt), packaged in the APK); no Reserved Font Name | Static instances (wght 300 / 600) subset with fontTools: Light keeps Basic Latin, `·`, `—`, `kern`/`tnum` for display numerals; SemiBold keeps only `AdShield` for the wordmark. The name table (copyright + license) is kept in both files. |
 
 Regenerate (fontTools 4.69):
 
