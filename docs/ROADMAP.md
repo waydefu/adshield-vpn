@@ -18,6 +18,5 @@ Parent tracking issue: [#3](https://github.com/waydefu/adshield-vpn/issues/3).
 
 ## Execution Rules
 
-- Single main agent, sequential execution only (no subagents, no parallel waves).
-- Each wave must pass local build, JVM tests, CI `build-and-test`, and single-agent diff self-review before moving to the next wave.
+- Each wave must pass local build, JVM tests, CI `build-and-test`, and a diff self-review before moving to the next wave.
 - Any real-device metric not executed on hardware must be recorded as `NOT VERIFIED`; CI green never substitutes for device acceptance.

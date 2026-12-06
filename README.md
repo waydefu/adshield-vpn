@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/waydefu/adshield-vpn)](https://github.com/waydefu/adshield-vpn/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981.svg)](LICENSE)
 
-Android 本機 **DNS-only VPN** 廣告與隱私防護 App，零第三方執行期依賴。`2.0.0-rc5` 候選的簽章 APK 為 **124,091 bytes（124.09 KB／121.18 KiB）**，超出理想上限 4,091 bytes（擁有者同意），仍低於硬上限；容量預算為理想 ≤120,000 bytes、硬上限 ≤153,600 bytes（150 KiB）。待機 CPU、PSS、耗電與裝置相容性目標見 [W6 實機驗收](docs/W6_AUDIT_AND_ACCEPTANCE.md)。
+Android 本機 **DNS-only VPN** 廣告與隱私防護 App，零第三方執行期依賴、零遙測。目前版本為 `2.0.0-rc5`（預先發布）；正式版 `v2.0.0` 待實機驗收，進度見 [#10](https://github.com/waydefu/adshield-vpn/issues/10)。
 
 *Local DNS-only VPN ad and privacy blocker for Android, with no third-party runtime dependencies.*
 
@@ -30,9 +30,9 @@ Android 本機 **DNS-only VPN** 廣告與隱私防護 App，零第三方執行�
 
 ## 下載安裝 / Download & Install
 
-1. 前往 [**Releases**](https://github.com/waydefu/adshield-vpn/releases) 下載最新版本的 `AdShield-vX.Y.Z.apk`。
+1. 前往 [**Releases**](https://github.com/waydefu/adshield-vpn/releases) 下載 `AdShield-vX.Y.Z.apk`。標示為 Pre-release 的候選版以 CI 暫時金鑰簽章，之後的版本可能無法直接覆蓋安裝（見下方〈簽章與升級〉）。
 2. 在 Android 手機安裝 APK（最低 API 26／Android 8.0。Android 8–16 實機矩陣待驗收）。
-3. 打開 **AdShield** → 點擊中央電源按鈕 → 允許系統 VPN 連線權限即可生效。
+3. 打開 **AdShield** → 點擊中央核心 → 允許系統 VPN 連線權限即可生效。
 
 ### 注意事項 / Tips
 
@@ -54,7 +54,7 @@ export ANDROID_HOME=/path/to/android-sdk
 編譯腳本會依序完成：
 1. `aapt2` 資源編譯與連結
 2. `javac` 編譯主程式
-3. 執行 9 組 JVM 測試（含並發、取消與 TLS loopback）和 `RuleMatchBenchmark`
+3. 執行 10 組 JVM 測試（含並發、取消與 TLS loopback）和 `RuleMatchBenchmark`
 4. `d8` 轉譯為 `classes.dex`
 5. `zipalign` 對齊、`apksigner` v2／v3 簽章驗證，並在 `build/APK-INFO.txt` 記錄套件、版本與憑證 SHA-256
 
@@ -73,26 +73,31 @@ export ANDROID_HOME=/path/to/android-sdk
 ```text
 .
 ├── AndroidManifest.xml
-├── build.sh                                # 跨平台零 Gradle 編譯與測試腳本
+├── build.sh                                # 零 Gradle 編譯、測試與簽章腳本
 ├── res/
-│   ├── drawable/                           # 向量圖示
+│   ├── drawable/                           # 向量圖示（分頁、App 圖示）
+│   ├── font/                               # Manrope 子集字型（SIL OFL 1.1）
 │   ├── raw/blocklist.txt                   # 內建精選廣告網域規則
+│   ├── raw/manrope_ofl.txt                 # Manrope 字型授權（隨 APK 發佈）
 │   └── values/                             # 字串與 AMOLED 深色主題
+├── rules/                                  # 手動更新用的規則與 manifest（SHA-256）
+├── scripts/verify-ga.py                    # 正式發行與 APK 容量檢查
 ├── src/com/waydefu/adshield/
 │   ├── AdShieldVpnService.java             # DNS-only VpnService 核心引擎
 │   ├── AdShieldTileService.java            # 系統快速設定磁貼
 │   ├── BlocklistEngine.java                # O(depth) 後綴匹配與黑白名單持久化
+│   ├── RuleUpdateManager.java              # 手動 HTTPS 規則更新、校驗與回退
 │   ├── DnsPacket.java                      # IPv4/IPv6 UDP + RFC 1035 DNS 編解碼
 │   ├── DnsCache.java                       # 有界 DNS TTL 快取
 │   ├── DnsResolutionCoordinator.java       # 依世代隔離查詢合併與快取寫入
+│   ├── UpstreamDnsResolver.java            # UDP／TCP／DoT／DoH 上游
+│   ├── VpnStateStore.java                  # 執行狀態、計數與即時查詢紀錄
 │   ├── StatsHistoryStore.java              # 有界本機歷史與排名摘要
-│   ├── StatsChartMath.java                  # 原生圖表比例與輔助標籤
-│   ├── MainActivity.java                   # AMOLED 深色主介面
-│   └── VpnStateStore.java                  # 執行狀態與即時查詢紀錄
-└── test/
-    ├── DnsPacketTest.java                  # 封包解析、NXDOMAIN 與校驗和單元測試
-    ├── BlocklistTest.java                  # 規則正規化、命中與防誤殺回歸測試
-    └── …                                   # 統計、DNS、相容性與升級回歸
+│   ├── MainActivity.java                   # 核心／分析／設定三分頁主介面
+│   ├── CoreStaticView.java                 # 首頁靜態光影核心（Canvas）
+│   ├── DonutChartView.java、TrendBarChartView.java  # 原生 Canvas 圖表
+│   └── UiPalette.java、UiType.java         # 色彩 token 與字型層級
+└── test/                                   # 10 組 JVM 測試、規則匹配基準與發行檢查
 ```
 
 ---
@@ -103,4 +108,4 @@ export ANDROID_HOME=/path/to/android-sdk
 
 ## 授權 / License
 
-本專案以 [MIT License](LICENSE) 開源釋出。
+本專案以 [MIT License](LICENSE) 開源釋出。內建的 Manrope 字型子集採 [SIL Open Font License 1.1](res/raw/manrope_ofl.txt)，來源與重製方式見 [docs/third_party](docs/third_party/README.md)。

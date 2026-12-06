@@ -17,5 +17,5 @@
    - 不引入非必要的第三方依賴。
    - 不申請額外敏感權限（如 `QUERY_ALL_PACKAGES`、聯絡人、定位等）。
    - 新增至 `res/raw/blocklist.txt` 的網域不可誤擋常見認證、CDN 或 App 主功能。
-3. 提交前請在本機跑完 `./build.sh`，確認編譯、簽章與 `DnsPacketTest` / `BlocklistTest` 全部通過。
-4. 發起 PR 後，所有必需的 CI 檢查（`build-and-test`）都必須通過；本倉庫已啟用 **Auto-merge**，經審核核准且 CI 綠燈後即可自動合併並清理分支。
+3. 提交前請在本機跑完 `./build.sh`，確認編譯、簽章與全部 JVM 測試通過。
+4. 發起 PR 後，所有必需的 CI 檢查（`build-and-test`）都必須通過；經維護者審核且 CI 綠燈後以 squash 合併。
