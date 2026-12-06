@@ -4,12 +4,14 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Path;
+import android.graphics.RadialGradient;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.view.View;
 
 /**
  * Static (no animation) hero graphic. State is readable from shape alone:
- * closed ring = active, alternating segments = paused, open gap = off/error.
+ * closed ring + shield = active, alternating segments + bars = paused, open gap + power = off/error.
  */
 public final class CoreStaticView extends View {
 
@@ -21,6 +23,9 @@ public final class CoreStaticView extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF oval = new RectF();
     private final Path hex = new Path();
+    private final Path glyph = new Path();
+    private Shader glow;
+    private int glowKey;
     private final float d;
     private State state = State.OFF;
 
@@ -74,6 +79,24 @@ public final class CoreStaticView extends View {
         canvas.translate(w / 2f, getHeight() / 2f);
         boolean off = state == State.OFF || state == State.ERROR;
 
+        // 0. soft status glow, static and cached; none when off so "off" reads as dark
+        int tone = state == State.ACTIVE ? UiPalette.PROTECTED
+                : state == State.PAUSED ? UiPalette.PAUSED
+                : state == State.ERROR ? UiPalette.BLOCKED : 0;
+        if (tone != 0) {
+            int key = tone ^ (int) w;
+            if (glow == null || glowKey != key) {
+                glow = new RadialGradient(0f, 0f, w / 2f,
+                        new int[]{(UiPalette.CORE_GLOW_ALPHA << 24) | (tone & 0xFFFFFF), tone & 0xFFFFFF},
+                        null, Shader.TileMode.CLAMP);
+                glowKey = key;
+            }
+            paint.setStyle(Paint.Style.FILL);
+            paint.setShader(glow);
+            canvas.drawCircle(0f, 0f, w / 2f, paint);
+            paint.setShader(null);
+        }
+
         // 1. tick ring
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeCap(Paint.Cap.BUTT);
@@ -112,23 +135,36 @@ public final class CoreStaticView extends View {
         paint.setStrokeWidth(2f * d);
         if (state == State.ACTIVE) {
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(UiPalette.BRAND_DIM);
+            paint.setColor(0x1F000000 | (UiPalette.PROTECTED & 0xFFFFFF));
             canvas.drawPath(hex, paint);
         }
         paint.setStyle(Paint.Style.STROKE);
         paint.setColor(off ? UiPalette.IDLE : UiPalette.SILVER);
         canvas.drawPath(hex, paint);
-        if (state == State.ACTIVE) {
-            hexPath(hr * 0.55f);
-            paint.setColor(UiPalette.BRAND);
-            canvas.drawPath(hex, paint);
-        }
 
         // 4. symbol
         paint.setColor(UiPalette.TEXT_PRIMARY);
         paint.setStrokeWidth(2.5f * d);
         paint.setStrokeCap(Paint.Cap.ROUND);
-        if (off) {
+        paint.setStrokeJoin(Paint.Join.ROUND);
+        if (state == State.ACTIVE) {
+            float s = hr * 0.42f;
+            glyph.reset();
+            glyph.moveTo(0f, -1.12f * s);
+            glyph.lineTo(s, -0.78f * s);
+            glyph.lineTo(s, 0.05f * s);
+            glyph.quadTo(0.95f * s, 0.78f * s, 0f, 1.18f * s);
+            glyph.quadTo(-0.95f * s, 0.78f * s, -s, 0.05f * s);
+            glyph.lineTo(-s, -0.78f * s);
+            glyph.close();
+            canvas.drawPath(glyph, paint);
+            glyph.reset();
+            glyph.moveTo(-0.42f * s, 0.02f * s);
+            glyph.lineTo(-0.08f * s, 0.38f * s);
+            glyph.lineTo(0.48f * s, -0.32f * s);
+            paint.setColor(UiPalette.PROTECTED);
+            canvas.drawPath(glyph, paint);
+        } else if (off) {
             float pr = hr * 0.42f;
             oval.set(-pr, -pr, pr, pr);
             canvas.drawArc(oval, -60f, 300f, false, paint);

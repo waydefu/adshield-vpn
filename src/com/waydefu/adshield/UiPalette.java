@@ -10,7 +10,7 @@ public final class UiPalette {
     public static final int HAIRLINE = 0xFF26262F;
     public static final int TEXT_PRIMARY = 0xFFF4F4F7;
     public static final int TEXT_SECONDARY = 0xFFA6A6B4;
-    public static final int TEXT_MUTED = 0xFF8C8C9C;
+    public static final int TEXT_MUTED = 0xFF9898A8;
     public static final int BRAND = 0xFFA78BFA;
     public static final int BRAND_DIM = 0x33A78BFA;
     public static final int SILVER = 0xFFC9CDD6;
@@ -20,13 +20,23 @@ public final class UiPalette {
     public static final int PAUSED_BG = 0xFF2B2310;
     public static final int BLOCKED = 0xFFFB7185;
     public static final int BLOCKED_BG = 0xFF2B1219;
-    public static final int ALLOWED = 0xFF71717F;
+    public static final int ALLOWED = 0xFF7C7C8A;
     // BRAND violet is last so the first (largest) slice never matches the selected-legend outline
     public static final int[] CATEGORICAL = {
             0xFF38BDF8, 0xFFF472B6, 0xFFCBD5E1, 0xFF818CF8, 0xFFE879F9, 0xFFA78BFA};
     /** Inactive core strokes: dim but still >= 3:1 on BG (WCAG 1.4.11). */
     public static final int IDLE = 0xFF6B6B78;
-    public static final int CATEGORICAL_OTHER = 0xFF6B6B78;
+    public static final int CATEGORICAL_OTHER = 0xFF787886;
+
+    // Static "soft glass": a pre-blurred light behind translucent panels; no runtime blur (#26).
+    public static final int GLOW_AMBIENT = 0x1FA78BFA;
+    public static final int GLOW_AMBIENT_2 = 0x1438BDF8;
+    public static final int GLASS_TOP = 0x10FFFFFF;
+    public static final int GLASS_BOTTOM = 0x05FFFFFF;
+    public static final int GLASS_EDGE = 0x1AFFFFFF;
+    public static final int GLASS_SHEEN = 0x52FFFFFF;
+    /** Centre alpha of the core's status-colour glow. */
+    public static final int CORE_GLOW_ALPHA = 0x33;
 
     private static double lin(int c8) {
         double c = c8 / 255.0;

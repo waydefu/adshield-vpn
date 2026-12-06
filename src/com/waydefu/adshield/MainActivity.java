@@ -9,7 +9,10 @@ import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.Bundle;
@@ -252,7 +255,9 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
     private void buildUi() {
         LinearLayout outer = new LinearLayout(this);
         outer.setOrientation(LinearLayout.VERTICAL);
-        outer.setBackgroundColor(UiPalette.BG);
+        outer.setBackground(new LayerDrawable(new Drawable[]{new ColorDrawable(UiPalette.BG),
+                glow(UiPalette.GLOW_AMBIENT, 0.5f, 0f, dp(360)),
+                glow(UiPalette.GLOW_AMBIENT_2, 1f, 1f, dp(320))}));
         outer.setFitsSystemWindows(true);
 
         scroll = new ScrollView(this);
@@ -401,7 +406,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         chipRow.addView(chipAllowed, lpWrap(0, 0, 0, 0));
 
         TextView tapHint = new TextView(this);
-        tapHint.setText("點任一網域可快速加入白名單（放行）或黑名單（攔截）");
+        tapHint.setText("點網域即可加入白名單或黑名單");
         tapHint.setTextColor(UiPalette.TEXT_MUTED);
         tapHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         logCard.addView(tapHint, lpMatchWrap(0, 0, 0, dp(8)));
@@ -432,19 +437,15 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         root.addView(settingsSection, lpMatchWrap(0, 0, 0, 0));
         buildSettingsSection();
 
-        // Bottom tab bar
-        View tabLine = new View(this);
-        tabLine.setBackgroundColor(UiPalette.HAIRLINE);
-        outer.addView(tabLine, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
-
+        // Bottom tab bar (glass; its top sheen replaces the old hairline)
         LinearLayout tabBar = new LinearLayout(this);
         tabBar.setOrientation(LinearLayout.HORIZONTAL);
-        tabBar.setBackgroundColor(UiPalette.SURFACE);
+        tabBar.setBackground(glass(0, 0));
         outer.addView(tabBar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        tabHomeBtn = makeNavTab("核心", ActiveTab.HOME);
-        tabStatsBtn = makeNavTab("分析", ActiveTab.STATS);
-        tabSettingsBtn = makeNavTab("設定", ActiveTab.SETTINGS);
+        tabHomeBtn = makeNavTab("核心", R.drawable.ic_tab_core, ActiveTab.HOME);
+        tabStatsBtn = makeNavTab("分析", R.drawable.ic_tab_stats, ActiveTab.STATS);
+        tabSettingsBtn = makeNavTab("設定", R.drawable.ic_tab_settings, ActiveTab.SETTINGS);
         tabBar.addView(tabHomeBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         tabBar.addView(tabStatsBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         tabBar.addView(tabSettingsBtn, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -523,12 +524,20 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         return row;
     }
 
-    private TextView makeNavTab(String label, ActiveTab tab) {
+    private TextView makeNavTab(String label, int iconRes, ActiveTab tab) {
         TextView tv = new TextView(this);
         tv.setText(label);
-        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         tv.setGravity(Gravity.CENTER);
-        tv.setMinimumHeight(dp(56));
+        tv.setMinimumHeight(dp(64));
+        tv.setPadding(0, dp(10), 0, dp(8));
+        // layer 0: selection pill (alpha toggled), layer 1: icon (tinted) — see styleNavTab
+        GradientDrawable pill = roundRect(UiPalette.BRAND_DIM, 0, dp(16), 0);
+        pill.setSize(dp(56), dp(30));
+        LayerDrawable icon = new LayerDrawable(new Drawable[]{pill, getDrawable(iconRes).mutate()});
+        icon.setLayerGravity(1, Gravity.CENTER);
+        tv.setCompoundDrawablesWithIntrinsicBounds(null, icon, null, null);
+        tv.setCompoundDrawablePadding(dp(4));
         tv.setOnClickListener(v -> {
             if (activeTab != tab) {
                 activeTab = tab;
@@ -716,7 +725,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         statsLogHdr.addView(statsClearBtn);
 
         statsFilterBanner = new TextView(this);
-        statsFilterBanner.setTextColor(UiPalette.BRAND);
+        statsFilterBanner.setTextColor(UiPalette.TEXT_PRIMARY);
         statsFilterBanner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         statsFilterBanner.setPadding(dp(10), 0, dp(10), 0);
         statsFilterBanner.setMinimumHeight(dp(48));
@@ -856,6 +865,8 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         styleNavTab(tabStatsBtn, activeTab == ActiveTab.STATS);
         styleNavTab(tabSettingsBtn, activeTab == ActiveTab.SETTINGS);
         homeSection.setVisibility(activeTab == ActiveTab.HOME ? View.VISIBLE : View.GONE);
+        // the core already shows the state on HOME; the pill carries it to the other tabs
+        statusPill.setVisibility(activeTab == ActiveTab.HOME ? View.GONE : View.VISIBLE);
         statsSection.setVisibility(activeTab == ActiveTab.STATS ? View.VISIBLE : View.GONE);
         settingsSection.setVisibility(activeTab == ActiveTab.SETTINGS ? View.VISIBLE : View.GONE);
 
@@ -910,7 +921,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             pauseActionBtn.setVisibility(View.VISIBLE);
             pauseActionBtn.setText("暫停 60 秒（臨時放行 DNS）");
             pauseActionBtn.setTextColor(UiPalette.TEXT_PRIMARY);
-            pauseActionBtn.setBackground(roundRect(UiPalette.SURFACE_2, UiPalette.HAIRLINE, dp(24), dp(1)));
+            pauseActionBtn.setBackground(glass(dp(24), dp(1)));
         }
 
         // Stats (atomic snapshot, 1.5s burst-deduplicated events; failed & paused excluded from ratio denominator)
@@ -962,8 +973,12 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
 
     private void styleNavTab(TextView tv, boolean selected) {
         tv.setSelected(selected);
-        tv.setTextColor(selected ? UiPalette.BRAND : UiPalette.TEXT_SECONDARY);
+        int color = selected ? UiPalette.BRAND : UiPalette.TEXT_SECONDARY;
+        tv.setTextColor(color);
         tv.setTypeface(selected ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT);
+        LayerDrawable icon = (LayerDrawable) tv.getCompoundDrawables()[1];
+        icon.getDrawable(0).setAlpha(selected ? 255 : 0);
+        icon.getDrawable(1).setTint(color);
     }
 
     private void refreshStatsTab(VpnStateStore store, VpnStateStore.StatsSnapshot liveSnap, boolean deferLogs) {
@@ -1165,11 +1180,12 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
     private void styleChip(TextView tv, boolean selected) {
         tv.setSelected(selected);
         if (selected) {
-            tv.setTextColor(UiPalette.BRAND);
+            // white on the violet tint: BRAND-on-BRAND_DIM drops below 4.5:1 once cards are glass
+            tv.setTextColor(UiPalette.TEXT_PRIMARY);
             tv.setBackground(roundRect(UiPalette.BRAND_DIM, UiPalette.BRAND, dp(24), dp(1)));
         } else {
             tv.setTextColor(UiPalette.TEXT_SECONDARY);
-            tv.setBackground(roundRect(UiPalette.SURFACE_2, UiPalette.HAIRLINE, dp(24), dp(1)));
+            tv.setBackground(glass(dp(24), dp(1)));
         }
     }
 
@@ -1746,8 +1762,33 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
     private LinearLayout makeCard() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackground(roundRect(UiPalette.SURFACE, UiPalette.HAIRLINE, dp(16), dp(1)));
+        card.setBackground(glass(dp(16), dp(1)));
         return card;
+    }
+
+    /** Static soft glass: top-lit translucent fill, faint edge, 1dp sheen on the top edge. No blur. */
+    private Drawable glass(int radiusPx, int edgePx) {
+        GradientDrawable body = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{UiPalette.GLASS_TOP, UiPalette.GLASS_BOTTOM});
+        body.setCornerRadius(radiusPx);
+        if (edgePx > 0) body.setStroke(edgePx, UiPalette.GLASS_EDGE);
+        GradientDrawable sheen = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[]{0x00FFFFFF, UiPalette.GLASS_SHEEN, 0x00FFFFFF});
+        LayerDrawable ld = new LayerDrawable(new Drawable[]{body, sheen});
+        ld.setLayerHeight(1, dp(1));
+        ld.setLayerInsetLeft(1, radiusPx);
+        ld.setLayerInsetRight(1, radiusPx);
+        return ld;
+    }
+
+    /** Pre-blurred light spot (radial gradient) the glass panels sit over. */
+    private GradientDrawable glow(int color, float cx, float cy, int radiusPx) {
+        GradientDrawable g = new GradientDrawable();
+        g.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        g.setGradientCenter(cx, cy);
+        g.setGradientRadius(radiusPx);
+        g.setColors(new int[]{color, color & 0x00FFFFFF});
+        return g;
     }
 
     private GradientDrawable roundRect(int fill, int stroke, int radiusPx, int strokePx) {

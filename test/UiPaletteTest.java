@@ -50,6 +50,31 @@ public final class UiPaletteTest {
         min(UiPalette.BRAND, over(UiPalette.BRAND_DIM, UiPalette.BG), 4.5, "selected chip on BG");
         check(Math.abs(UiPalette.contrast(0xFF000000, 0xFFFFFFFF) - 21.0) < 1e-6, "contrast black/white == 21");
 
+        // Soft glass: worst case = brightest glass stop over both ambient glows stacked at their peaks.
+        int lit = over(UiPalette.GLOW_AMBIENT, over(UiPalette.GLOW_AMBIENT_2, UiPalette.BG));
+        int glass = over(UiPalette.GLASS_TOP, lit);
+        for (int t : texts) min(t, glass, 4.5, "text on glass " + Integer.toHexString(t));
+        for (int c : semantic) min(c, glass, 4.5, "semantic on glass " + Integer.toHexString(c));
+        min(UiPalette.ALLOWED, glass, 3.0, "ALLOWED on glass");
+        min(UiPalette.CATEGORICAL_OTHER, glass, 3.0, "OTHER on glass");
+        for (int c : UiPalette.CATEGORICAL) min(c, glass, 3.0, "categorical on glass " + Integer.toHexString(c));
+        min(UiPalette.TEXT_PRIMARY, over(UiPalette.BRAND_DIM, glass), 4.5, "selected chip / filter banner on glass");
+        min(UiPalette.BRAND, over(UiPalette.BRAND_DIM, glass), 3.0, "nav icon on selection pill");
+        min(UiPalette.BRAND, over(UiPalette.GLASS_TOP, UiPalette.BG), 4.5, "selected nav label on tab bar");
+        min(UiPalette.TEXT_SECONDARY, over(UiPalette.GLASS_TOP, UiPalette.BG), 4.5, "nav label on tab bar");
+
+        // Core glow: glyph on the tinted hex over the glow peak; segments where the glow has faded to ~30%.
+        int a = UiPalette.CORE_GLOW_ALPHA << 24;
+        int[] tones = {UiPalette.PROTECTED, UiPalette.PAUSED, UiPalette.BLOCKED};
+        for (int tone : tones) {
+            int peak = over(a | (tone & 0xFFFFFF), UiPalette.BG);
+            min(UiPalette.TEXT_PRIMARY, over(0x1F000000 | (UiPalette.PROTECTED & 0xFFFFFF), peak), 4.5, "glyph on hex " + Integer.toHexString(tone));
+            min(UiPalette.PROTECTED, over(0x1F000000 | (UiPalette.PROTECTED & 0xFFFFFF), peak), 3.0, "check on hex");
+            int seg = over(((int) Math.ceil(UiPalette.CORE_GLOW_ALPHA * 0.3) << 24) | (tone & 0xFFFFFF), UiPalette.BG);
+            min(UiPalette.IDLE, seg, 3.0, "idle segment over glow " + Integer.toHexString(tone));
+            min(tone, seg, 3.0, "lit segment over glow " + Integer.toHexString(tone));
+        }
+
         check(LogRenderGate.shouldDefer(true, 100, 0), "touching defers");
         check(LogRenderGate.shouldDefer(false, 99, 100), "freeze window defers");
         check(!LogRenderGate.shouldDefer(false, 100, 100), "after freeze renders");
