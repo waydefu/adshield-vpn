@@ -82,6 +82,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
     private TextView statBlockedValue;
     private TextView statAllowedValue;
     private TextView statRatioValue;
+    private TextView statRuleValue;
     private String statMetaFull = "";
 
     private TextView privateDnsWarning;
@@ -103,6 +104,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
     private TextView statsBlockedVal;
     private TextView statsAllowedVal;
     private TextView statsRatioVal;
+    private TextView statsRuleVal;
     private TextView statsSubNote;
     private DonutChartView providerDonut;
     private LinearLayout providerLegend;
@@ -367,6 +369,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         statBlockedValue = bar[0];
         statAllowedValue = bar[1];
         statRatioValue = bar[2];
+        statRuleValue = bar[3];
 
         TextView metaLink = new TextView(this);
         metaLink.setText("ⓘ 統計口徑與細項");
@@ -598,6 +601,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         statsBlockedVal = bar[0];
         statsAllowedVal = bar[1];
         statsRatioVal = bar[2];
+        statsRuleVal = bar[3];
 
         statsSubNote = new TextView(this);
         statsSubNote.setTextColor(UiPalette.TEXT_MUTED);
@@ -794,10 +798,11 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         LinearLayout card = makeCard();
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setPadding(dp(8), dp(14), dp(8), dp(14));
-        String[] labels = {"DNS 攔截", "DNS 放行", "DNS 攔截比例"};
-        int[] colors = {UiPalette.BLOCKED, UiPalette.TEXT_PRIMARY, UiPalette.TEXT_PRIMARY};
-        TextView[] vals = new TextView[3];
-        for (int i = 0; i < 3; i++) {
+        // 攔截成功 = rule block execution rate: did every rule-matched query get its block response (should be 100%)
+        String[] labels = {"DNS 攔截", "DNS 放行", "DNS 攔截比例", "攔截成功"};
+        int[] colors = {UiPalette.BLOCKED, UiPalette.TEXT_PRIMARY, UiPalette.TEXT_PRIMARY, UiPalette.TEXT_PRIMARY};
+        TextView[] vals = new TextView[labels.length];
+        for (int i = 0; i < labels.length; i++) {
             if (i > 0) {
                 View line = new View(this);
                 line.setBackgroundColor(UiPalette.HAIRLINE);
@@ -806,10 +811,10 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             LinearLayout col = new LinearLayout(this);
             col.setOrientation(LinearLayout.VERTICAL);
             col.setGravity(Gravity.CENTER_HORIZONTAL);
-            col.setPadding(dp(6), 0, dp(6), 0);
+            col.setPadding(dp(2), 0, dp(2), 0);
 
             TextView val = new TextView(this);
-            val.setText("0");
+            val.setText(i == 3 ? VpnStateStore.NO_SAMPLE : "0");
             val.setTextColor(colors[i]);
             val.setTextSize(TypedValue.COMPLEX_UNIT_SP, 34);
             val.setTypeface(UiType.display(this)); // thin display numerals; size, not weight, carries emphasis
@@ -928,6 +933,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         statBlockedValue.setText(String.valueOf(snap.blocked));
         statAllowedValue.setText(String.valueOf(snap.allowed));
         statRatioValue.setText(VpnStateStore.formatBlockRate(snap.blocked, snap.allowed));
+        statRuleValue.setText(VpnStateStore.formatRuleExecutionRate(snap.ruleBlockWrites, snap.ruleBlockAttempts));
         statMetaFull = "失敗 " + snap.failed
                 + " · 暫停放行 " + snap.paused
                 + " · 原始封包 " + snap.getRawTotal()
@@ -991,6 +997,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         statsBlockedVal.setText(String.valueOf(summary.blocked));
         statsAllowedVal.setText(String.valueOf(summary.allowed));
         statsRatioVal.setText(VpnStateStore.formatBlockRate(summary.blocked, summary.allowed));
+        statsRuleVal.setText(VpnStateStore.formatRuleExecutionRate(summary.ruleBlockWrites, summary.ruleBlockAttempts));
         statsSubNote.setText("失敗 " + summary.failed
                 + " · 暫停放行 " + summary.paused
                 + " · 快取命中 " + summary.cacheHits
@@ -1511,7 +1518,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
 
     /** Raw-query count of local block responses written to the TUN; not an ad blocking rate. */
     private static String ruleExecutionLine(long writes, long attempts) {
-        return "規則執行成功率 " + VpnStateStore.formatRuleExecutionRate(writes, attempts)
+        return "攔截成功（規則執行成功率） " + VpnStateStore.formatRuleExecutionRate(writes, attempts)
                 + "（寫入 " + writes + "／應攔截 " + attempts + "，失敗 " + (attempts - writes)
                 + "；原始查詢，自 W5.7 起收集，僅代表本機回應寫入）";
     }
