@@ -4,7 +4,7 @@
 [![Release](https://img.shields.io/github/v/release/waydefu/adshield-vpn)](https://github.com/waydefu/adshield-vpn/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981.svg)](LICENSE)
 
-Android 本機 **DNS-only VPN** 廣告與隱私防護 App，零第三方執行期依賴、零遙測。目前版本為 `2.0.0-rc7`；正式版 `v2.0.0` 待實機驗收，進度見 [#10](https://github.com/waydefu/adshield-vpn/issues/10)。
+Android 本機 **DNS-only VPN** 廣告與隱私防護 App，零第三方執行期依賴、零遙測。目前版本為 `2.0.0-rc8`；正式版 `v2.0.0` 待實機驗收，進度見 [#10](https://github.com/waydefu/adshield-vpn/issues/10)。
 
 *Local DNS-only VPN ad and privacy blocker for Android, with no third-party runtime dependencies.*
 
@@ -63,7 +63,7 @@ export ANDROID_HOME=/path/to/android-sdk
 - 預設金鑰位於 `${XDG_CONFIG_HOME:-$HOME/.config}/adshield-vpn/local-signing.keystore`。首次建置以目錄 `700`、金鑰 `600` 建立，後續建置沿用同一檔案。請備份金鑰並保存在 Git 與 `build/` 之外。
 - 如果舊版的 `build/debug.keystore` 仍在，先將舊金鑰移出 `build/`。若其憑證與已安裝版本相符，可透過 `KEYSTORE_PATH` 沿用原簽章。
 - 自訂金鑰可用 `KEYSTORE_PATH`、`KEY_ALIAS`、`KEYSTORE_PASS`、`KEY_PASS`。定期建置可設 `REQUIRE_EXISTING_KEYSTORE=1` 及 `EXPECTED_CERT_SHA256=<64 位十六進位指紋>`，讓缺少金鑰或指紋不符的建置直接失敗。
-- 原地升級需要同套件、相容簽章與遞增的發布版本碼。`v1.0.2`、`2.0.0-rc1`、`2.0.0-rc2`、`2.0.0-rc3`、`2.0.0-rc4`、`2.0.0-rc5`、`2.0.0-rc6`、`2.0.0-rc7` 的 `versionCode` 分別為 `3`、`4`、`5`、`6`、`7`、`8`、`9`、`10`。`2.0.0-rc6` 起改用正式金鑰，與先前的本機或 CI 暫時金鑰不同，從舊版改裝需先匯出黑白名單、解除安裝再安裝。若舊 APK 使用已遺失的臨時金鑰，請先匯出自訂黑白名單，再由使用者解除安裝、重新安裝並匯入。解除安裝會刪除其他本機設定與統計；如仍有原金鑰，可保留簽章路徑並驗證原地升級。
+- 原地升級需要同套件、相容簽章與遞增的發布版本碼。`v1.0.2`、`2.0.0-rc1`、`2.0.0-rc2`、`2.0.0-rc3`、`2.0.0-rc4`、`2.0.0-rc5`、`2.0.0-rc6`、`2.0.0-rc7`、`2.0.0-rc8` 的 `versionCode` 分別為 `3`、`4`、`5`、`6`、`7`、`8`、`9`、`10`、`11`。`2.0.0-rc6` 起改用正式金鑰，與先前的本機或 CI 暫時金鑰不同，從舊版改裝需先匯出黑白名單、解除安裝再安裝。若舊 APK 使用已遺失的臨時金鑰，請先匯出自訂黑白名單，再由使用者解除安裝、重新安裝並匯入。解除安裝會刪除其他本機設定與統計；如仍有原金鑰，可保留簽章路徑並驗證原地升級。
 - GitHub 正式發行要求 `RELEASE_KEYSTORE_B64` 與 W6 驗收證據。維護者以 `scripts/new-release-key.sh` 產生正式金鑰並寫入 Actions secrets（密碼只在終端機輸入，不落地）。有設定 `RELEASE_CERT_SHA256` 時會比對指紋。發行附 `APK-INFO.txt` 與 `SHA256SUMS.txt`。`ci-debug` 預覽使用暫時的簽章身分，請以同一持久化金鑰產出的 APK 驗收後續升級。
 
 ---
