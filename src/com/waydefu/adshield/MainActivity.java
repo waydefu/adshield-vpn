@@ -1123,14 +1123,19 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             dot.setBackground(circle(s.color, 0, 0));
             row.addView(dot, new LinearLayout.LayoutParams(dp(10), dp(10)));
 
+            // Name above the value: the column beside the donut is too narrow for both on one line.
+            LinearLayout text = new LinearLayout(this);
+            text.setOrientation(LinearLayout.VERTICAL);
+            text.setPadding(dp(8), 0, 0, 0);
+            row.addView(text, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
             TextView name = new TextView(this);
             name.setText(s.label);
             name.setTextColor(sel ? UiPalette.TEXT_PRIMARY : UiPalette.TEXT_SECONDARY);
             name.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            name.setSingleLine(true);
+            name.setMaxLines(2);
             name.setEllipsize(TextUtils.TruncateAt.END);
-            name.setPadding(dp(8), 0, dp(6), 0);
-            row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            text.addView(name);
 
             TextView val = new TextView(this);
             val.setText(s.count + " (" + StatsChartMath.formatPercent(s.percent) + ")");
@@ -1138,7 +1143,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             val.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             val.setTypeface(UiType.MEDIUM);
             val.setFontFeatureSettings("tnum");
-            row.addView(val);
+            text.addView(val);
 
             container.addView(row, lpMatchWrap(0, 0, 0, dp(2)));
         }
