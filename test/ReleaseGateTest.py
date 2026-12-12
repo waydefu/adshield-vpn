@@ -60,12 +60,16 @@ class ReleaseGateTest(unittest.TestCase):
         self.issues = dict.fromkeys(("issues/18", "issues/23", "issues/25", "issues/10"),
                                    {"state": "closed", "state_reason": "completed"})
 
-    def verify(self, *, responses=None, author="owner", decision=True):
+    def verify(self, *, responses=None, author="owner", decision=True, tag="v2.0.0", seen=None):
         record = f"{gate.MARKER}\n{json.dumps(self.decision)}"
         data = {**self.issues, "issues/comments/11": self.report, "actions/runs/33": self.ci,
                 "issues/10/comments?per_page=100": [[{"id": 12, "user": {"login": author}, "body": record}]] if decision else []}
-        with patch.object(gate, "api", side_effect=lambda repo, path, *flags: (responses or {}).get(path, data[path])):
-            gate.verify("owner/repo", "owner", "v2.0.0", self.apk, self.metadata)
+        def api(repo, path, *flags):
+            if seen is not None:
+                seen.append(path)
+            return (responses or {}).get(path, data[path])
+        with patch.object(gate, "api", side_effect=api):
+            gate.verify("owner/repo", "owner", tag, self.apk, self.metadata)
 
     def test_approved_candidate_and_ga(self):
         self.verify()
@@ -152,6 +156,65 @@ class ReleaseGateTest(unittest.TestCase):
         del self.decision["engineering"]["25"]
         with self.assertRaises(KeyError):
             self.verify()
+
+    def test_deferred_3d_core_is_not_a_ga_prerequisite(self):
+        # The fixture has no "issues/26" entry: any read of #26 would fail with KeyError.
+        seen = []
+        self.verify(seen=seen)
+        self.assertEqual({path for path in seen if path.startswith("issues/") and path.count("/") == 1},
+                         {"issues/18", "issues/23", "issues/25", "issues/10"})
+        self.assertNotIn(26, gate.ENGINEERING_ISSUES)
+
+    def test_missing_or_foreign_device_report(self):
+        for report in (None, 0, -1, "11"):
+            with self.subTest(report=report):
+                self.decision["candidate"]["report"] = report
+                with self.assertRaisesRegex(ValueError, "invalid candidate report ID"):
+                    self.verify()
+        del self.decision["candidate"]["report"]
+        with self.assertRaises(KeyError):
+            self.verify()
+        self.decision["candidate"]["report"] = 11
+        other = {**self.report, "issue_url": "https://api.github.com/repos/owner/repo/issues/26"}
+        with self.assertRaisesRegex(ValueError, "test report"):
+            self.verify(responses={"issues/comments/11": other})
+        for field in ("apkSha256", "certSha256"):
+            with self.subTest(field=field):
+                saved = self.decision["candidate"][field]
+                self.decision["candidate"][field] = ""
+                with self.assertRaisesRegex(ValueError, "digest or certificate missing"):
+                    self.verify()
+                self.decision["candidate"][field] = saved
+
+    def test_every_device_gate_is_required(self):
+        for gate_name in gate.DEVICE_GATES:
+            for value in (None, "NOT VERIFIED", "FAIL", "NOT APPLICABLE", "pass"):
+                with self.subTest(gate=gate_name, value=value):
+                    checks = dict.fromkeys(gate.DEVICE_GATES, "PASS")
+                    if value is None:
+                        del checks[gate_name]
+                    else:
+                        checks[gate_name] = value
+                    self.decision["candidate"]["checks"] = checks
+                    with self.assertRaisesRegex(ValueError, "device gate unverified"):
+                        self.verify()
+
+    def test_version_tag_and_apk_identity_mismatch(self):
+        for tag in ("v2.0.0-rc11", "2.0.0", "v2.0"):
+            with self.subTest(tag=tag), self.assertRaisesRegex(ValueError, "invalid GA tag"):
+                self.verify(tag=tag)
+        with self.assertRaisesRegex(ValueError, "commit/tag mismatch"):
+            self.verify(tag="v2.0.1")
+        original = self.metadata.read_text()
+        for old, new in (("versionName=2.0.0", "versionName=2.0.0-rc11"), ("versionCode=7", "versionCode=6"),
+                         ("signedMode=release", "signedMode=ci-debug"),
+                         ("package=com.waydefu.adshield", "package=com.example.other")):
+            with self.subTest(field=old):
+                self.metadata.write_text(original.replace(old, new))
+                with self.assertRaisesRegex(ValueError, "identity mismatch"):
+                    self.verify()
+        self.metadata.write_text(original)
+        self.verify()
 
     def test_manifest_permission_and_code_change_require_new_candidate(self):
         Path("program.java").write_text("unexpected production change")

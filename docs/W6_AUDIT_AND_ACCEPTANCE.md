@@ -1,13 +1,15 @@
-# W6 Pre-Release Security Audit & Device Acceptance Report (`2.0.0-rc4` candidate)
+# W6 Pre-Release Security Audit & Device Acceptance Report (latest candidate `2.0.0-rc11`)
 
 Tracking issues: [#3](https://github.com/waydefu/adshield-vpn/issues/3) (Roadmap), [#10](https://github.com/waydefu/adshield-vpn/issues/10) (W6 Gate).
 
 > **Release Gate Verdict: BLOCKED FOR `v2.0.0` GA (`NOT VERIFIED` real-device acceptance gates remain).**  
-> W5.5 ([#18](https://github.com/waydefu/adshield-vpn/issues/18)), W5.6 ([#23](https://github.com/waydefu/adshield-vpn/issues/23)), W5.7 ([#25](https://github.com/waydefu/adshield-vpn/issues/25)), W5.8 ([#26](https://github.com/waydefu/adshield-vpn/issues/26)) and the device gates below are prerequisites for GA. The W0–W5 results are historical.
+> W5.5 ([#18](https://github.com/waydefu/adshield-vpn/issues/18)), W5.6 ([#23](https://github.com/waydefu/adshield-vpn/issues/23)), W5.7 ([#25](https://github.com/waydefu/adshield-vpn/issues/25)) and the device gates below are prerequisites for GA.  
+> **Scope (owner decision, 2026-12-12, [#10 record](https://github.com/waydefu/adshield-vpn/issues/10#issuecomment-7648042320)):** v2.0.0 ships the static home core (`CoreStaticView`). W5.8 ([#26](https://github.com/waydefu/adshield-vpn/issues/26), 3D core) is deferred and is not a v2.0.0 prerequisite. Its HUD, GL resource and fallback-matrix checks do not apply to this release. #26 and draft PR #28 stay open.  
+> Sections 1 and 2 are historical results for `2.0.0-rc4` and earlier. Section 3 tracks the latest candidate. A device result counts for GA only when measured on the final candidate.
 
 ---
 
-## 1. Wave Traceability (W0–W5)
+## 1. Wave Traceability (W0–W5, historical)
 
 | Wave | Issue | PR | Merge SHA | CI (`build-and-test`) | Signed APK Size | Rule Match P99 |
 | :--- | :--- | :--- | :--- | :--- | ---: | ---: |
@@ -18,7 +20,7 @@ Tracking issues: [#3](https://github.com/waydefu/adshield-vpn/issues/3) (Roadmap
 | W4 | [#8](https://github.com/waydefu/adshield-vpn/issues/8) | [#15](https://github.com/waydefu/adshield-vpn/pull/15) | `7e75197` | PASS (20s) | 82,643 B (80.71 KiB) | 2.76 µs |
 | W5 | [#9](https://github.com/waydefu/adshield-vpn/issues/9) | [#16](https://github.com/waydefu/adshield-vpn/pull/16) | `4e298be` | PASS (43s) | 90,835 B (88.71 KiB) | 2.50 µs |
 
-## 2. Static Security & Architecture Redline Audit (Self-Review)
+## 2. Static Security & Architecture Redline Audit (Self-Review, historical: W5 baseline to `2.0.0-rc4`)
 
 The following table records the W5 baseline. The W5.5 and W5.6 host results follow the debt ledger.
 
@@ -83,12 +85,27 @@ Maintainer self-review; not an independent review.
 
 ## 3. Blocking Real-Device Acceptance Gates (`NOT VERIFIED`)
 
+### Latest candidate: `2.0.0-rc11`
+
+| Item | Value |
+| :--- | :--- |
+| Source | `main` `fa5faed540d30865376c056ed023f3b81d293341` (PR #36), `versionCode=14` |
+| Signed APK | 136,520 bytes (16,520 B over the 120,000 B ideal, 17,080 B under the 153,600 B hard limit), SHA-256 `02d420a6b2415dcc15898efcb5722eee2b68ce4a8f05781aa72bc2054c623d23` |
+| Signer | `signedMode=release`, certificate SHA-256 `f54add41f16722600fba5d053df46f74d232d48b820b032459dd78ee99a3e2e0` |
+| Record | [#10 rc11 record](https://github.com/waydefu/adshield-vpn/issues/10#issuecomment-7455831032) |
+
+Results from `2.0.0-rc5` to `2.0.0-rc10` are listed in the #10 comments. They are history and do not count as GA evidence for a later candidate.
+
 The following Issue #10 acceptance items **cannot** be marked PASS without live device execution on POCO F8 Ultra (`25102PCBEG`, Android 16 / API 36) and multi-API testing:
 
 | Gate | Target | Status | Blocker / How to Verify |
 | :--- | :--- | :--- | :--- |
-| Install candidate APK on F8 Ultra | Install & start | **PASS** (`2.0.0-rc5`, local signing key, upgrade over `2.0.0-rc4`) | [#10 record](https://github.com/waydefu/adshield-vpn/issues/10#issuecomment-7453770565): `adb install -r` succeeded, app starts, no crash-buffer entries |
-| Same-signature in-place upgrade | Preserve rule lists and app scope on update | **NOT VERIFIED** | JVM fixture reads `v1.0.2` preference values. Confirm on device using a lower-code APK signed with the same key. |
+| Install candidate APK on F8 Ultra | Install & start | **PASS** (`2.0.0-rc11`, release key, upgrade over `2.0.0-rc10`) | [#10 record](https://github.com/waydefu/adshield-vpn/issues/10#issuecomment-7455831032): installed `base.apk` SHA-256 matches the release asset, cold start `Status: ok`, no crash-buffer entries |
+| Second-device clean install | Install & start on a device with no earlier version | **NOT VERIFIED** | Sideload test in progress per the #10 rc10 and rc11 records. |
+| Same-signature in-place upgrade | Preserve rule lists and app scope on update | **NOT VERIFIED** | Install-level upgrades with the release key passed from `2.0.0-rc6` through `2.0.0-rc11`. Rule lists, app scope and stats history after the upgrade were not compared item by item. |
+| Static home core | `CoreStaticView` OFF / ACTIVE / PAUSED render | **PASS** (historical: `2.0.0-rc5`, `2.0.0-rc8`) | Owner visual confirmation in the #10 [rc5](https://github.com/waydefu/adshield-vpn/issues/10#issuecomment-7453747713) and [rc8](https://github.com/waydefu/adshield-vpn/issues/10#issuecomment-7454601478) records. The home core has not changed since. Confirm again on the final candidate. |
+| 3D core (W5.8, #26) | HUD start/stop, GL resources, fallback matrix | **NOT APPLICABLE to v2.0.0** | Deferred by owner decision. No 3D code ships in this release. |
+| `2.0.0-rc11` visual checks | Donut legend layout, usage notice, insight card, toast second line | **NOT VERIFIED** | Needs owner screenshots. The device rejects injected input over adb. |
 | F8 Ultra PSS memory | `<= 25 MB` | **NOT VERIFIED** | `adb -s <SERIAL> shell dumpsys meminfo com.waydefu.adshield \| grep "TOTAL PSS"` |
 | F8 Ultra idle avg CPU | `<= 0.1%` | **NOT VERIFIED** | Sample `/proc/$(pidof com.waydefu.adshield)/stat` over 300s screen-off idle window |
 | F8 Ultra 24h paired idle battery | `<= 0.5 pp` extra drain | **NOT VERIFIED** | Requires paired 24h ON vs OFF run recording battery uncertainty |
@@ -102,7 +119,7 @@ The following Issue #10 acceptance items **cannot** be marked PASS without live 
 
 ## 4. GA Acceptance Record
 
-The current release workflow handles GA tag pushes and manual dispatch with the same check. Close #18, #23, #25 and #10 with the `completed` reason only after their acceptance. The repository owner records the latest decision as a comment on #10. The first line is `adshield-ga-acceptance-v1` and the remainder is JSON. An explicit `FAIL` decision supersedes an earlier `PASS`. The device report is another #10 issue comment and includes the full tested candidate commit, APK SHA-256, and signing certificate SHA-256. The gate rejects a candidate or GA APK above 153,600 bytes. Publish only from refs that contain the W5.7 workflow. Older refs carry their historical workflow definitions.
+The current release workflow handles GA tag pushes and manual dispatch with the same check. Close #18, #23, #25 and #10 with the `completed` reason only after their acceptance. The gate does not read #26: the 3D core is deferred out of v2.0.0 and that issue stays open. The repository owner records the latest decision as a comment on #10. The first line is `adshield-ga-acceptance-v1` and the remainder is JSON. An explicit `FAIL` decision supersedes an earlier `PASS`. The device report is another #10 issue comment and includes the full tested candidate commit, APK SHA-256, and signing certificate SHA-256. The gate rejects a candidate or GA APK above 153,600 bytes. Publish only from refs that contain the W5.7 workflow. Older refs carry their historical workflow definitions.
 
 ```json
 {
