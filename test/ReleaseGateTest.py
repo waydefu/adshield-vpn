@@ -187,6 +187,11 @@ class ReleaseGateTest(unittest.TestCase):
                 self.decision["candidate"][field] = saved
 
     def test_every_device_gate_is_required(self):
+        # Named here so that dropping a gate from verify-ga.py fails this test.
+        self.assertEqual(set(gate.DEVICE_GATES), {
+            "f8Install", "inPlaceUpgrade", "pss", "idleCpu", "battery24h", "stability72h",
+            "androidMatrix", "appMatrix", "networkAndLifecycle", "dohVsDot"})
+        self.assertEqual(len(gate.DEVICE_GATES), 10)
         for gate_name in gate.DEVICE_GATES:
             for value in (None, "NOT VERIFIED", "FAIL", "NOT APPLICABLE", "pass"):
                 with self.subTest(gate=gate_name, value=value):
