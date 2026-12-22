@@ -7,6 +7,7 @@ import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
@@ -156,8 +157,7 @@ public final class BlocklistEngine {
     private final AtomicLong rulesGeneration = new AtomicLong(0L);
     private final CopyOnWriteArrayList<Runnable> changeListeners = new CopyOnWriteArrayList<>();
 
-    private final Set<String> userBlocked = ConcurrentHashMap.newKeySet();
-    private final Set<String> userAllowed = ConcurrentHashMap.newKeySet();
+    private volatile UserLists userLists = UserLists.EMPTY;
     private final Set<String> excludedPackages = ConcurrentHashMap.newKeySet();
     private final Set<String> disabledCategories = ConcurrentHashMap.newKeySet();
 
@@ -207,16 +207,8 @@ public final class BlocklistEngine {
     void loadPreferences(SharedPreferences prefs) {
         Set<String> savedAllow = prefs.getStringSet(KEY_WHITELIST, Collections.emptySet());
         Set<String> savedBlock = prefs.getStringSet(KEY_BLACKLIST, Collections.emptySet());
-        userAllowed.clear();
-        for (String d : savedAllow) {
-            String n = normalizeDomain(d);
-            if (!n.isEmpty()) userAllowed.add(n);
-        }
-        userBlocked.clear();
-        for (String d : savedBlock) {
-            String n = normalizeDomain(d);
-            if (!n.isEmpty()) userBlocked.add(n);
-        }
+        // Never trimmed to the limit: a bigger list from an older version stays in force.
+        userLists = new UserLists(normalizedSet(savedAllow), normalizedSet(savedBlock));
         boolean legacySingle = prefs.getBoolean(KEY_SINGLE_APP_MODE, false);
         targetPackage = prefs.getString(KEY_TARGET_PACKAGE, "").trim();
         String scopeStr = prefs.getString(KEY_SCOPE_MODE, legacySingle ? ScopeMode.ONLY.name() : ScopeMode.ALL.name());
@@ -435,10 +427,11 @@ public final class BlocklistEngine {
         if (domain.isEmpty()) {
             return MatchResult.allowed();
         }
-        if (findMatchedSuffix(domain, userAllowed) != null) {
+        UserLists lists = userLists;
+        if (findMatchedSuffix(domain, lists.allowed) != null) {
             return MatchResult.allowed();
         }
-        String customMatched = findMatchedSuffix(domain, userBlocked);
+        String customMatched = findMatchedSuffix(domain, lists.blocked);
         if (customMatched != null) {
             return MatchResult.customBlocked(customMatched);
         }
@@ -473,7 +466,7 @@ public final class BlocklistEngine {
     public boolean isWhitelisted(String rawDomain) {
         if (rawDomain == null || rawDomain.isEmpty()) return false;
         String domain = normalizeDomain(rawDomain);
-        return !domain.isEmpty() && findMatchedSuffix(domain, userAllowed) != null;
+        return !domain.isEmpty() && findMatchedSuffix(domain, userLists.allowed) != null;
     }
 
     public boolean shouldBlock(String rawDomain) {
@@ -495,67 +488,69 @@ public final class BlocklistEngine {
         }
     }
 
-    public void addToWhitelist(Context context, String rawDomain) {
+    public enum AddResult { ADDED, INVALID, FULL }
+
+    /** Moves the domain to the allow or block list, unless it is unusable or both lists together are full. */
+    public AddResult addUserRule(Context context, String rawDomain, boolean block) {
         String d = normalizeDomain(rawDomain);
-        if (d.isEmpty()) return;
-        userBlocked.remove(d);
-        userAllowed.add(d);
-        persistUserLists(context);
+        if (!UserLists.isValid(d)) return AddResult.INVALID;
+        synchronized (this) {
+            UserLists next = userLists.with(d, block);
+            if (!userLists.mayBecome(next)) return AddResult.FULL;
+            setUserLists(context, next);
+        }
         notifyRulesChanged();
+        return AddResult.ADDED;
     }
 
     public void removeFromWhitelist(Context context, String rawDomain) {
-        String d = normalizeDomain(rawDomain);
-        if (d.isEmpty()) return;
-        userAllowed.remove(d);
-        persistUserLists(context);
-        notifyRulesChanged();
-    }
-
-    public void addToBlacklist(Context context, String rawDomain) {
-        String d = normalizeDomain(rawDomain);
-        if (d.isEmpty()) return;
-        userAllowed.remove(d);
-        userBlocked.add(d);
-        persistUserLists(context);
-        notifyRulesChanged();
+        removeUserRule(context, rawDomain, false);
     }
 
     public void removeFromBlacklist(Context context, String rawDomain) {
+        removeUserRule(context, rawDomain, true);
+    }
+
+    private void removeUserRule(Context context, String rawDomain, boolean block) {
         String d = normalizeDomain(rawDomain);
-        if (d.isEmpty()) return;
-        userBlocked.remove(d);
-        persistUserLists(context);
+        synchronized (this) {
+            setUserLists(context, userLists.without(d, !block, block));
+        }
         notifyRulesChanged();
     }
 
     // For JVM tests without Android Context
     public void addUserRulesInMemoryForTest(Set<String> whitelist, Set<String> blacklist) {
-        userAllowed.clear();
-        if (whitelist != null) {
-            for (String d : whitelist) {
-                String n = normalizeDomain(d);
-                if (!n.isEmpty()) userAllowed.add(n);
-            }
-        }
-        userBlocked.clear();
-        if (blacklist != null) {
-            for (String d : blacklist) {
-                String n = normalizeDomain(d);
-                if (!n.isEmpty()) userBlocked.add(n);
-            }
+        synchronized (this) {
+            userLists = new UserLists(normalizedSet(whitelist), normalizedSet(blacklist));
         }
         notifyRulesChanged();
     }
 
-    private void persistUserLists(Context context) {
-        if (context == null) return;
-        SharedPreferences prefs = context.getApplicationContext()
-                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        prefs.edit()
-                .putStringSet(KEY_WHITELIST, new HashSet<>(userAllowed))
-                .putStringSet(KEY_BLACKLIST, new HashSet<>(userBlocked))
-                .apply();
+    private static Set<String> normalizedSet(Set<String> raw) {
+        Set<String> out = new HashSet<>();
+        if (raw != null) {
+            for (String d : raw) {
+                String n = normalizeDomain(d);
+                if (!n.isEmpty()) out.add(n);
+            }
+        }
+        return out;
+    }
+
+    private void setUserLists(Context context, UserLists next) {
+        userLists = next;
+        if (context != null) editUserLists(rulePrefs(context), next).apply();
+    }
+
+    private static SharedPreferences rulePrefs(Context context) {
+        return context.getApplicationContext().getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+    }
+
+    private static SharedPreferences.Editor editUserLists(SharedPreferences prefs, UserLists lists) {
+        return prefs.edit()
+                .putStringSet(KEY_WHITELIST, new HashSet<>(lists.allowed))
+                .putStringSet(KEY_BLACKLIST, new HashSet<>(lists.blocked));
     }
 
     private void notifyRulesChanged() {
@@ -669,47 +664,38 @@ public final class BlocklistEngine {
     }
 
     public String exportUserListsText() {
-        StringBuilder sb = new StringBuilder("# AdShield Custom Rules\n");
-        java.util.List<String> allows = new java.util.ArrayList<>(userAllowed);
-        java.util.Collections.sort(allows);
-        for (String d : allows) sb.append("ALLOW ").append(d).append('\n');
-        java.util.List<String> blocks = new java.util.ArrayList<>(userBlocked);
-        java.util.Collections.sort(blocks);
-        for (String d : blocks) sb.append("BLOCK ").append(d).append('\n');
-        return sb.toString();
+        return userLists.export();
     }
 
-    /**
-     * Imports user-initiated ALLOW/BLOCK lines with strict domain validation; returns imported count.
-     */
-    public int importUserListsText(Context context, String text) {
-        if (text == null || text.trim().isEmpty()) return 0;
-        int imported = 0;
-        for (String raw : text.split("\\r?\\n")) {
-            String line = raw.trim();
-            if (line.isEmpty() || line.startsWith("#")) continue;
-            String upper = line.toUpperCase(Locale.US);
-            if (upper.startsWith("ALLOW ")) {
-                String dom = normalizeDomain(line.substring(6));
-                if (isValidDomain(dom)) {
-                    userBlocked.remove(dom);
-                    userAllowed.add(dom);
-                    imported++;
-                }
-            } else if (upper.startsWith("BLOCK ")) {
-                String dom = normalizeDomain(line.substring(6));
-                if (isValidDomain(dom)) {
-                    userAllowed.remove(dom);
-                    userBlocked.add(dom);
-                    imported++;
-                }
+    /** Checks an import against the current lists without changing them. */
+    UserLists.Plan planImport(String text) throws IOException {
+        return new UserLists.Plan(userLists, text);
+    }
+
+    /** Puts a confirmed import in force in one step. Waits for the disk, so call it off the UI thread. */
+    void applyImport(Context context, UserLists.Plan plan, boolean replace) throws IOException {
+        applyImport(rulePrefs(context), plan, replace);
+    }
+
+    void applyImport(SharedPreferences prefs, UserLists.Plan plan, boolean replace) throws IOException {
+        UserLists next = replace ? plan.replacement : plan.merged;
+        synchronized (this) {
+            if (userLists != plan.base) throw new IOException("名單在確認期間已變更，請重新匯入");
+            if (!plan.base.mayBecome(next)) throw new IOException("超過 " + UserLists.MAX_DOMAINS + " 個網域上限");
+            if (!editUserLists(prefs, next).commit()) {
+                editUserLists(prefs, plan.base).apply(); // commit() already changed the in-memory copy
+                throw new IOException("無法寫入儲存空間");
             }
+            userLists = next;
         }
-        if (imported > 0) {
-            persistUserLists(context);
-            notifyRulesChanged();
-        }
-        return imported;
+        notifyRulesChanged();
+    }
+
+    /** Why nothing can be added any more; empty while the lists are within the limit. */
+    public String getUserListsNotice() {
+        int n = userLists.size();
+        return n <= UserLists.MAX_DOMAINS ? "" : "自訂名單 " + n + " 條，超過上限 " + UserLists.MAX_DOMAINS
+                + "：全部仍有效，但不能再新增。請匯出、刪減後以「取代」匯入";
     }
 
     public int getActiveRuleCount() {
@@ -721,18 +707,18 @@ public final class BlocklistEngine {
     }
 
     public int getUserBlacklistCount() {
-        return userBlocked.size();
+        return userLists.blocked.size();
     }
 
     public int getUserWhitelistCount() {
-        return userAllowed.size();
+        return userLists.allowed.size();
     }
 
     public Set<String> getUserBlacklistSnapshot() {
-        return new HashSet<>(userBlocked);
+        return new HashSet<>(userLists.blocked);
     }
 
     public Set<String> getUserWhitelistSnapshot() {
-        return new HashSet<>(userAllowed);
+        return new HashSet<>(userLists.allowed);
     }
 }
