@@ -1,5 +1,5 @@
 // WebGL2 host for the shared shader. Same uniforms and frame policy as Core3dView.java.
-import { Motion, LIT, RISE, LIFT, SPIN, GLOW, POWER, TONE, PITCH } from './motion.js';
+import { Motion, LIT, RISE, LIFT, SPIN, GLOW, POWER, TONE, PITCH, GIMBAL, IRIS } from './motion.js';
 export class Player {
   constructor(canvas, frag) {
     const gl = this.gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: true });
@@ -16,7 +16,7 @@ export class Player {
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
     gl.useProgram(prog);
     this.u = {};
-    for (const n of ['uRes', 'uAA', 'uLit', 'uRise', 'uGem', 'uGlyph', 'uTone', 'uCam']) this.u[n] = gl.getUniformLocation(prog, n);
+    for (const n of ['uRes', 'uAA', 'uLit', 'uRise', 'uGem', 'uGlyph', 'uTone', 'uCam', 'uGimbal', 'uLock']) this.u[n] = gl.getUniformLocation(prog, n);
     this.canvas = canvas; this.motion = new Motion(); this.frames = 0; this.raf = 0;
   }
   draw(aa) {
@@ -30,6 +30,8 @@ export class Player {
     gl.uniform3f(u.uGlyph, x[POWER], x[POWER + 1], x[POWER + 2]);
     gl.uniform3f(u.uTone, x[TONE], x[TONE + 1], x[TONE + 2]);
     gl.uniform2f(u.uCam, x[PITCH], x[PITCH + 1]);
+    gl.uniform3f(u.uGimbal, x[GIMBAL], x[GIMBAL + 1], x[GIMBAL + 2]);
+    gl.uniform2f(u.uLock, x[IRIS], x[IRIS + 1]);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     this.frames++;
   }

@@ -3,17 +3,25 @@ package com.waydefu.adshield;
 /**
  * Pose of the 3D core as a set of springs. Pure Java, one thread. A state change only moves spring
  * targets, so any interruption is continuous in position and speed, and a settled pose never drifts.
- * STARTING charges ten segments in neutral silver; only ACTIVE closes the ring and turns it green.
+ * STARTING charges ten segments in neutral silver and sets three nested rings tumbling like an armillary
+ * sphere; if no answer comes they stop, held open. Only ACTIVE closes the ring and turns it green; the rings
+ * then swing flat and the toothed one clicks into its detent.
  */
 final class Core3dMotion {
     enum State { OFF, STARTING, ACTIVE, PAUSED, ERROR }
 
     static final int LIT = 0, RISE = 12, LIFT = 24, SPIN = 25, GLOW = 26, POWER = 27, SHIELD = 28, BARS = 29,
-            TONE = 30, PITCH = 33, YAW = 34, N = 35;
+            TONE = 30, PITCH = 33, YAW = 34, GIMBAL = 35, IRIS = 38, CLICK = 39, N = 40;
     private static final float H = 1f / 240f;
     /** A stalled frame may not advance the animation by more than this. */
     private static final float MAX_DT = 0.1f;
     private static final float REST_PITCH = 0.40f;
+    private static final float TURN = (float) (2 * Math.PI);
+    /** One tooth of the 36-tooth ring. */
+    static final float TOOTH = TURN / 36f;
+    /** Tumbling speed of the nested rings (rad/s), and where they stay if the start is never answered. */
+    private static final float[] SPEED = {4.6f, 5.8f, 7.2f}, HOLD = {1.05f, 0.75f, 2.60f};
+    private static final float TUMBLE_SECONDS = 3f, GIMBAL_W = 7f;
 
     final float[] x = new float[N];
     final float[] v = new float[N];
@@ -22,6 +30,7 @@ final class Core3dMotion {
     private final float[] wait = new float[N];
     private State state = State.OFF;
     private float carry;
+    private float tumble; // seconds of free tumbling left
 
     Core3dMotion() {
         setState(State.OFF);
@@ -54,12 +63,30 @@ final class Core3dMotion {
         to(BARS, s == State.PAUSED ? 1f : 0f, lock);
         to(PITCH, s == State.STARTING ? REST_PITCH + 0.16f : REST_PITCH, lock);
         to(YAW, s == State.STARTING ? -0.20f : 0f, lock);
+        next[CLICK] = closed ? TOOTH : 0f; // step() releases it once the rings are flat
+        next[IRIS] = s == State.STARTING ? 1f : 0f;
+        tumble = s == State.STARTING ? TUMBLE_SECONDS : 0f;
+        for (int g = 0; g < 3; g++) {
+            next[GIMBAL + g] = s == State.STARTING ? HOLD[g] : 0f;
+            if (s != State.STARTING) target[GIMBAL + g] = flat(GIMBAL + g, s == State.ACTIVE);
+        }
         int tone = s == State.ACTIVE ? UiPalette.PROTECTED : s == State.PAUSED ? UiPalette.PAUSED
                 : s == State.ERROR ? UiPalette.BLOCKED : s == State.STARTING ? UiPalette.SILVER : 0;
         for (int c = 0; c < 3 && tone != 0; c++) { // OFF keeps the last colour and fades its light instead
             to(TONE + c, linear((tone >> (16 - 8 * c)) & 0xFF), s == State.ACTIVE ? lock : 0f);
         }
         if (s == State.ERROR) v[YAW] += 2.2f; // a short refusal shake
+    }
+
+    /** The flat position a ring can brake into: the next one ahead, or just the nearest. */
+    private float flat(int i, boolean ahead) {
+        double turns = (x[i] + v[i] / GIMBAL_W) / TURN;
+        return TURN * (float) (ahead ? Math.ceil(turns - 0.02) : Math.rint(turns));
+    }
+
+    private boolean ringsWithin(float angle) {
+        for (int i = GIMBAL; i < IRIS; i++) if (state == State.STARTING || Math.abs(target[i] - x[i]) > angle) return false;
+        return true;
     }
 
     private void to(int i, float value, float delay) {
@@ -81,14 +108,25 @@ final class Core3dMotion {
     }
 
     private boolean step() {
-        boolean moving = false;
+        boolean moving = tumble > 0f;
+        if (moving && (tumble -= H) <= 1e-5f) {
+            tumble = 0f;
+            for (int g = 0; g < 3; g++) target[GIMBAL + g] = flat(GIMBAL + g, true) + HOLD[g];
+        }
+        target[CLICK] = ringsWithin(0.06f) ? next[CLICK] : 0f;
+        target[IRIS] = ringsWithin(0.25f) ? 0f : 1f;
         for (int i = 0; i < N; i++) {
             if (wait[i] > 0f) {
                 moving = true;
                 if ((wait[i] -= H) <= 1e-5f) target[i] = next[i];
             }
-            float w = i < RISE ? 22f : i < LIFT ? 26f : i < GLOW ? 13f : i < PITCH ? 17f : 9f;
-            float damp = i >= RISE && i < LIFT ? 0.55f : i == SPIN || i == LIFT ? 0.6f : i == YAW ? 0.5f : 1f;
+            if (tumble > 0f && i >= GIMBAL && i < IRIS) {
+                v[i] += (SPEED[i - GIMBAL] - v[i]) * 7f * H;
+                x[i] += v[i] * H;
+                continue;
+            }
+            float w = i < RISE ? 22f : i < LIFT ? 26f : i < GLOW ? 13f : i < PITCH ? 17f : i < GIMBAL ? 9f : i < IRIS ? GIMBAL_W : i == IRIS ? 12f : 40f;
+            float damp = i >= RISE && i < LIFT ? 0.55f : i == SPIN || i == LIFT ? 0.6f : i == YAW ? 0.5f : i == CLICK ? 0.32f : 1f;
             v[i] += (w * w * (target[i] - x[i]) - 2f * damp * w * v[i]) * H;
             x[i] += v[i] * H;
             if (Math.abs(target[i] - x[i]) > 5e-4f || Math.abs(v[i]) > 5e-3f) moving = true;
@@ -103,7 +141,7 @@ final class Core3dMotion {
             x[i] = target[i] = next[i];
             v[i] = wait[i] = 0f;
         }
-        carry = 0f;
+        carry = tumble = 0f;
     }
 
     /** Brief energy release, tied to how fast the gem lights up; 0 at rest. */

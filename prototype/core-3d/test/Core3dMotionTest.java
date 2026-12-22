@@ -17,6 +17,7 @@ public final class Core3dMotionTest {
         settlesOnTheSamePoseFromAnywhere();
         onlyActiveClosesTheRing();
         interruptionsAreContinuous();
+        ringsTumbleThenLock();
         restIsStable();
         stalledFrameIsBounded();
         System.out.println("CORE3D_MOTION_TESTS_PASS (" + checks + " checks)");
@@ -36,7 +37,7 @@ public final class Core3dMotionTest {
 
     private static int settle(Core3dMotion m) {
         int frames = 0;
-        while (m.update(DT)) check(++frames < 480, "settles within 4 s: " + m.state());
+        while (m.update(DT)) check(++frames < 720, "settles within 6 s: " + m.state());
         return frames;
     }
 
@@ -90,8 +91,42 @@ public final class Core3dMotionTest {
             System.arraycopy(m.x, 0, before, 0, before.length);
             m.update(DT);
             for (int i = 0; i < before.length; i++) {
-                check(Math.abs(m.x[i] - before[i]) < 0.16f, "no jump in channel " + i + ": " + (m.x[i] - before[i]));
+                double step = m.x[i] - before[i];
+                boolean angle = i >= Core3dMotion.GIMBAL && i < Core3dMotion.IRIS;
+                if (angle) step = Math.IEEEremainder(step, 2 * Math.PI); // whole turns are dropped at rest
+                check(Math.abs(step) < 0.16, "no jump in channel " + i + ": " + step);
             }
+        }
+    }
+
+    /** The nested rings may only lie flat and click once the start is confirmed, and never tumble for ever. */
+    private static void ringsTumbleThenLock() {
+        int g = Core3dMotion.GIMBAL, click = Core3dMotion.CLICK, iris = Core3dMotion.IRIS;
+        Core3dMotion m = new Core3dMotion();
+        m.setState(State.STARTING);
+        settle(m);
+        for (int i = g; i < iris; i++) check(Math.abs(Math.IEEEremainder(m.x[i], 2 * Math.PI)) > 0.45, "unanswered start is held open");
+        check(m.x[iris] == 1f && m.x[click] == 0f, "unanswered start is not locked");
+        for (int wait = 1; wait < 400; wait += 7) { // confirmed at any moment
+            m = new Core3dMotion();
+            m.setState(State.STARTING);
+            for (int f = 0; f < wait; f++) {
+                m.update(DT);
+                check(m.x[click] == 0f, "no click unconfirmed");
+            }
+            m.setState(State.ACTIVE);
+            float[] last = {m.x[g], m.x[g + 1], m.x[g + 2]};
+            for (int f = 0; m.update(DT); f++) {
+                check(f < 330, "locks within 2.75 s");
+                for (int i = 0; i < 3; i++) {
+                    check(m.x[g + i] > last[i] - 0.03f, "rings never swing back");
+                    last[i] = m.x[g + i];
+                }
+                boolean flat = true;
+                for (float a : last) flat &= Math.abs(Math.IEEEremainder(a, 2 * Math.PI)) < 0.07;
+                check(flat || m.x[click] == 0f, "clicks only when flat");
+            }
+            check(m.x[g] == 0f && m.x[iris] == 0f && m.x[click] == Core3dMotion.TOOTH, "flat, shut and locked");
         }
     }
 

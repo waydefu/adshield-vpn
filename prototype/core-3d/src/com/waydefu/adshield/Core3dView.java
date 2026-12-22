@@ -246,6 +246,8 @@ class Core3dView extends FrameLayout implements TextureView.SurfaceTextureListen
             GLES30.glUniform3fv(at[5], 1, x, Core3dMotion.POWER);
             GLES30.glUniform3fv(at[6], 1, x, Core3dMotion.TONE);
             GLES30.glUniform2fv(at[7], 1, x, Core3dMotion.PITCH);
+            GLES30.glUniform3fv(at[8], 1, x, Core3dMotion.GIMBAL);
+            GLES30.glUniform2fv(at[9], 1, x, Core3dMotion.IRIS);
             GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3);
         }
 
@@ -276,7 +278,7 @@ class Core3dView extends FrameLayout implements TextureView.SurfaceTextureListen
             check(ok[0] != 0, "link: " + GLES30.glGetProgramInfoLog(program));
             GLES30.glUseProgram(program);
             GLES30.glViewport(0, 0, width, height);
-            String[] names = {"uRes", "uAA", "uLit", "uRise", "uGem", "uGlyph", "uTone", "uCam"};
+            String[] names = {"uRes", "uAA", "uLit", "uRise", "uGem", "uGlyph", "uTone", "uCam", "uGimbal", "uLock"};
             for (int i = 0; i < names.length; i++) at[i] = GLES30.glGetUniformLocation(program, names[i]);
         }
 

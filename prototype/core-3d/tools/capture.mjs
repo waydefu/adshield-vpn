@@ -39,7 +39,8 @@ const ON = [[0, 'STARTING'], [0.9, 'ACTIVE']];
 const clips = { start: [ON, 0, 2.6], stop: [[...ON, [3, 'OFF']], 2.9, 4.4], pause: [[...ON, [3, 'PAUSED'], [4.4, 'ACTIVE']], 2.9, 5.8], error: [[[0, 'STARTING'], [0.9, 'ERROR']], 0, 2.6] };
 if (job === 'states') {
   await shot('off', [], 0.1);
-  await shot('starting', [[0, 'STARTING']], 3);
+  await shot('starting', [[0, 'STARTING']], 0.72);
+  await shot('waiting', [[0, 'STARTING']], 7);
   await shot('active', ON, 5);
   await shot('paused', [...ON, [3, 'PAUSED']], 7);
   await shot('error', [[0, 'STARTING'], [0.9, 'ERROR']], 5);
