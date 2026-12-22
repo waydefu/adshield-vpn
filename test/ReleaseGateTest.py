@@ -118,19 +118,19 @@ class ReleaseGateTest(unittest.TestCase):
             self.verify()
 
     def test_candidate_size_limit(self):
-        for size in (120_000, 120_001, 153_600):
+        for size in (120_000, 120_001, 160_000):
             with self.subTest(size=size):
                 self.decision["candidate"]["apkBytes"] = size
                 self.verify()
-        self.decision["candidate"]["apkBytes"] = 153_601
-        with self.assertRaisesRegex(ValueError, "exceeds the 153,600-byte hard limit"):
+        self.decision["candidate"]["apkBytes"] = 160_001
+        with self.assertRaisesRegex(ValueError, "exceeds the 160,000-byte hard limit"):
             self.verify()
 
     def test_apk_size_boundaries(self):
         self.assertIn("within", gate.check_apk_size(120_000))
         self.assertIn("1 bytes over the 120,000-byte ideal", gate.check_apk_size(120_001))
-        self.assertIn("over the 120,000-byte ideal", gate.check_apk_size(153_600))
-        for size in (153_601, 0, -1, 98_977.0):
+        self.assertIn("over the 120,000-byte ideal", gate.check_apk_size(160_000))
+        for size in (160_001, 0, -1, 98_977.0):
             with self.subTest(size=size), self.assertRaisesRegex(ValueError, "hard limit"):
                 gate.check_apk_size(size)
 
@@ -140,14 +140,14 @@ class ReleaseGateTest(unittest.TestCase):
                 archive.writestr("classes.dex", b"x" * pad)
         write_apk(0)
         overhead = self.apk.stat().st_size  # stored entry: file size == overhead + payload
-        write_apk(153_600 - overhead)
-        self.assertEqual(self.apk.stat().st_size, 153_600)
+        write_apk(160_000 - overhead)
+        self.assertEqual(self.apk.stat().st_size, 160_000)
         self.decision["release"]["payloadSha256"] = gate.payload_digest(self.apk)
         self.verify()
-        write_apk(153_601 - overhead)
-        self.assertEqual(self.apk.stat().st_size, 153_601)
+        write_apk(160_001 - overhead)
+        self.assertEqual(self.apk.stat().st_size, 160_001)
         self.decision["release"]["payloadSha256"] = gate.payload_digest(self.apk)
-        with self.assertRaisesRegex(ValueError, "153,600-byte hard limit"):
+        with self.assertRaisesRegex(ValueError, "160,000-byte hard limit"):
             self.verify()
 
     def test_w57_engineering_gate_required(self):

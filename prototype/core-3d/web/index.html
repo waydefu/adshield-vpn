@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<title>AdShield 3D 核心試玩</title>
+<meta name="claude:search" content="Playable preview of the AdShield home-screen core as a 3D object: a dark dial with a twelve-segment light ring and a hexagonal gem. Tap it or the buttons to switch between off, starting, protected, paused and error, and interrupt the motion at any time. Black background, green, amber and red state lights.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:dark;--ink:#f4f4f7;--soft:#a6a6b4;--line:#26262f;--tone:#a6a6b4}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#000;color:var(--ink);font:16px/1.55 "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif}
+main{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px 16px;text-align:center}
+#core{appearance:none;border:0;background:none;padding:0;cursor:pointer;border-radius:50%;width:min(92vw,56vh,520px);aspect-ratio:1;-webkit-tap-highlight-color:transparent}
+#core canvas{width:100%;height:100%;display:block}
+h1{font-size:32px;line-height:1.15;margin:0;font-weight:700}
+p{margin:0;color:var(--soft);max-width:34em}
+nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:min(100%,460px)}
+nav button{font:inherit;color:var(--ink);background:#0e0e14;border:1px solid var(--line);border-radius:12px;min-height:48px;padding:0 6px;cursor:pointer}
+nav button[aria-pressed=true]{border-color:var(--tone);background:#17171f}
+button:focus-visible{outline:2px solid #a78bfa;outline-offset:3px}
+small{color:#9898a8;font-size:13px}
+</style></head><body><main>
+<button id="core" aria-label="切換防護"><canvas></canvas></button>
+<div aria-live="polite"><h1 id="head">DNS 防護已關閉</h1><p id="sub">點核心開啟</p></div>
+<nav id="states"></nav>
+<p><small>外觀原型，不會啟動 VPN，也不連線。<span id="info"></span></small></p>
+</main><script type="module">
+import { Player } from './player.js';
+const $ = (id) => document.getElementById(id), canvas = document.querySelector('canvas');
+const S = {
+  OFF: ['關閉', 'DNS 防護已關閉', '點核心開啟', '#a6a6b4'],
+  STARTING: ['啟動中', '等待系統確認', '套環翻轉中，頂端缺口保持打開', '#c9cdd6'],
+  ACTIVE: ['保護中', 'DNS 防護中', '系統已確認，圓環合上、套環鎖定', '#34d399'],
+  PAUSED: ['暫停', '防護暫停中', '間隔亮燈，暗段沉下', '#fbbf24'],
+  ERROR: ['錯誤', '無法開啟防護', '缺口打開，頂端兩側亮紅燈', '#fb7185'],
+};
+let state = 'OFF', timer, player;
+const frag = document.documentElement.dataset.shader || '../../../shader/core3d.frag';
+$('states').innerHTML = Object.entries(S).map(([k, v]) => `<button data-s="${k}">${v[0]}</button>`).join('') + '<button id="tour">連續播放</button>';
+function go(s) {
+  state = s;
+  const [, head, sub, tone] = S[s];
+  $('head').textContent = head; $('sub').textContent = sub;
+  document.documentElement.style.setProperty('--tone', tone);
+  document.querySelectorAll('[data-s]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.s === s));
+  player?.setState(s);
+}
+function start() { clearTimeout(timer); go('STARTING'); timer = setTimeout(() => go('ACTIVE'), 700); }
+$('core').onclick = () => { if (state === 'OFF' || state === 'ERROR') start(); else { clearTimeout(timer); go('OFF'); } };
+$('states').onclick = (e) => { const s = e.target.dataset?.s; if (s) { clearTimeout(timer); go(s); } };
+$('tour').onclick = () => {
+  clearTimeout(timer);
+  const run = [['OFF', 500], ['STARTING', 900], ['ACTIVE', 2200], ['PAUSED', 1600], ['ACTIVE', 1600], ['OFF', 1200], ['STARTING', 900], ['ERROR', 2000], ['OFF', 0]];
+  const next = () => { const [s, ms] = run.shift(); go(s); if (run.length) timer = setTimeout(next, ms); };
+  next();
+};
+try {
+  const r = await fetch(frag);
+  if (!r.ok) throw new Error('shader ' + r.status);
+  player = new Player(canvas, await r.text());
+  const fit = () => {
+    const n = Math.min(900, Math.round(canvas.clientWidth * Math.min(devicePixelRatio || 1, 2.5)));
+    if (n && n !== canvas.width) { canvas.width = canvas.height = n; if (!player.raf) player.draw(2); }
+  };
+  const resize = new ResizeObserver(fit);
+  resize.observe(canvas);
+  fit();
+  let t0 = 0, n = 0;
+  player.onframe = (more) => {
+    const now = performance.now();
+    if (!t0) { t0 = now; n = 0; } else n++;
+    if (!more) { $('info').textContent = n > 5 ? `上次動畫平均每秒 ${Math.round(n / (now - t0) * 1000)} 幀，現在已停止渲染。` : ''; t0 = 0; }
+  };
+} catch (e) {
+  $('sub').textContent = '這個瀏覽器無法顯示 3D：' + e.message;
+}
+go(state);
+</script></body></html>
