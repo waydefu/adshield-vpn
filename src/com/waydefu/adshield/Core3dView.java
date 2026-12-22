@@ -100,6 +100,7 @@ class Core3dView extends FrameLayout implements TextureView.SurfaceTextureListen
                 : s == Core3dMotion.State.PAUSED ? CoreStaticView.State.PAUSED
                 : s == Core3dMotion.State.ERROR ? CoreStaticView.State.ERROR : CoreStaticView.State.OFF);
         setContentDescription(s == Core3dMotion.State.STARTING ? "DNS 防護啟動中" : fallback.getContentDescription());
+        refresh(); // animations may have been switched off since the last change
         if (renderer != null) renderer.post(s);
     }
 
@@ -119,18 +120,22 @@ class Core3dView extends FrameLayout implements TextureView.SurfaceTextureListen
         if (want) {
             renderer = new Renderer(surface, texture.getWidth(), texture.getHeight(), state);
         } else {
-            renderer.close();
-            renderer = null;
-            texture.animate().cancel();
-            texture.setAlpha(0f); // a stale frame could show an outdated protection state
-            fallback.setVisibility(VISIBLE);
+            stop();
         }
+    }
+
+    /** Every way out of GL ends here: a stale frame could show an outdated protection state. */
+    private void stop() {
+        renderer.close();
+        renderer = null;
+        texture.animate().cancel();
+        texture.setAlpha(0f);
+        fallback.setVisibility(VISIBLE);
     }
 
     private void restart() {
         if (renderer == null) return;
-        renderer.close();
-        renderer = null;
+        stop();
         refresh();
     }
 

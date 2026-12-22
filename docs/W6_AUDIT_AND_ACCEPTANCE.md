@@ -4,7 +4,7 @@ Tracking issues: [#3](https://github.com/waydefu/adshield-vpn/issues/3) (Roadmap
 
 > **Release Gate Verdict: BLOCKED FOR `v2.0.0` GA (`NOT VERIFIED` real-device acceptance gates remain).**  
 > W5.5 ([#18](https://github.com/waydefu/adshield-vpn/issues/18)), W5.6 ([#23](https://github.com/waydefu/adshield-vpn/issues/23)), W5.7 ([#25](https://github.com/waydefu/adshield-vpn/issues/25)) and the device gates below are prerequisites for GA.  
-> **Scope (owner decision, 2026-12-12, [#10 record](https://github.com/waydefu/adshield-vpn/issues/10#issuecomment-7648042320)):** v2.0.0 was to ship the static home core (`CoreStaticView`) with W5.8 ([#26](https://github.com/waydefu/adshield-vpn/issues/26), 3D core) deferred. **Changed 2026-12-22:** the owner asked for the 3D core to go in. It is integrated on PR [#50](https://github.com/waydefu/adshield-vpn/pull/50); once that merges, the next candidate ships it and the 3D row below applies.  
+> **Scope (owner decision, 2026-12-12, [#10 record](https://github.com/waydefu/adshield-vpn/issues/10#issuecomment-7648042320)):** v2.0.0 was to ship the static home core (`CoreStaticView`) with W5.8 ([#26](https://github.com/waydefu/adshield-vpn/issues/26), 3D core) deferred. **Changed 2026-12-22:** the owner put the 3D core into v2.0.0. PR [#50](https://github.com/waydefu/adshield-vpn/pull/50) integrates it, `2.0.0-rc13` is the first candidate with it, and the 3D row below applies.  
 > Sections 1 and 2 are historical results for `2.0.0-rc4` and earlier. Section 3 tracks the latest candidate. A device result counts for GA only when measured on the final candidate.
 
 ---
@@ -104,7 +104,7 @@ The following Issue #10 acceptance items **cannot** be marked PASS without live 
 | Second-device clean install | Install & start on a device with no earlier version | **NOT VERIFIED** | Sideload test in progress per the #10 rc10 and rc11 records. |
 | Same-signature in-place upgrade | Preserve rule lists and app scope on update | **NOT VERIFIED** | Install-level upgrades with the release key passed from `2.0.0-rc6` through `2.0.0-rc11`. Rule lists, app scope and stats history after the upgrade were not compared item by item. |
 | Static home core | `CoreStaticView` OFF / ACTIVE / PAUSED render | **PASS** (historical: `2.0.0-rc5`, `2.0.0-rc8`) | Owner visual confirmation in the #10 records: OFF, ACTIVE and PAUSED on [rc5](https://github.com/waydefu/adshield-vpn/issues/10#issuecomment-7453747713), ACTIVE and PAUSED again on [rc8](https://github.com/waydefu/adshield-vpn/issues/10#issuecomment-7454601478). The home core has not changed since. Confirm again on the final candidate. |
-| 3D core (W5.8, #26) | Start/stop, lifecycle, GL resources, fallback matrix, power and heat | **NOT VERIFIED** on a release candidate | No published candidate contains it yet. Applies from the first candidate built after PR #50 merges. |
+| 3D core (W5.8, #26) | Start/stop, lifecycle, GL resources, fallback matrix, power and heat | **NOT VERIFIED** on a release candidate | Applies from `2.0.0-rc13`. |
 | `2.0.0-rc11` visual checks | Donut legend layout, usage notice, insight card, toast second line | **NOT VERIFIED** | Needs owner screenshots. The device rejects injected input over adb. |
 | F8 Ultra PSS memory | `<= 25 MB` | **NOT VERIFIED** | `adb -s <SERIAL> shell dumpsys meminfo com.waydefu.adshield \| grep "TOTAL PSS"` |
 | F8 Ultra idle avg CPU | `<= 0.1%` | **NOT VERIFIED** | Sample `/proc/$(pidof com.waydefu.adshield)/stat` over 300s screen-off idle window |

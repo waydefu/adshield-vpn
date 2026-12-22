@@ -18,8 +18,8 @@ ANDROID = "{http://schemas.android.com/apk/res/android}"
 # Signed APK ideal and hard limit, in exact bytes. W5.7 (#25) set 153,600; the owner raised it on 2026-12-22 for the 3D core (#26).
 APK_IDEAL_BYTES = 120_000
 APK_HARD_LIMIT_BYTES = 160_000
-# W5.8 (#26, 3D core) is deferred out of v2.0.0 by owner decision recorded on #10 (2026-12-12).
-# It stays open and is not a GA prerequisite. v2.0.0 ships the static home core.
+# W5.8 (#26, 3D core) ships in v2.0.0 (owner decision, 2026-12-22). This gate does not read #26:
+# its device checks are manual, see docs/W6_AUDIT_AND_ACCEPTANCE.md.
 ENGINEERING_ISSUES = (18, 23, 25)
 
 
