@@ -11,6 +11,7 @@ import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -35,10 +36,36 @@ public final class RuleUpdateManager {
     private static final int READ_TIMEOUT_MS = 10000;
 
     private static final String DIR_RULES = "rules_store";
-    private static final String FILE_ACTIVE = "active_rules.txt";
-    private static final String FILE_ACTIVE_META = "active_meta.txt";
-    private static final String FILE_PREV = "previous_rules.txt";
-    private static final String FILE_PREV_META = "previous_meta.txt";
+    // One file per slot, replaced by a single rename: SHA-256 of the rest, version, then the rules.
+    // No active file means the built-in rules are active; boot reads "previous" only when "active" is damaged.
+    private static final String ACTIVE = "active";
+    private static final String PREVIOUS = "previous";
+    private static final String SNAPSHOT = "_snapshot.txt";
+    // Up to 2.0.0-rc11 a slot was two files, which an interrupted write could leave mismatched.
+    private static final String LEGACY_RULES = "_rules.txt";
+    private static final String LEGACY_META = "_meta.txt";
+    private static final int MAX_HEADER_BYTES = 1024;
+
+    /** Serialises update, rollback, reset and boot load, so disk and live rules change together. */
+    private static final Object STORE_LOCK = new Object();
+    private static volatile String storeNotice = "";
+
+    /** Test seam: called before every disk mutation; may throw to simulate a failure or a kill. */
+    interface DiskStep {
+        void before(String op, String fileName) throws IOException;
+    }
+
+    static volatile DiskStep diskStep;
+
+    private static final class Stored {
+        final byte[] file;
+        final BlocklistEngine.RuleSnapshot snapshot;
+
+        Stored(byte[] file, BlocklistEngine.RuleSnapshot snapshot) {
+            this.file = file;
+            this.snapshot = snapshot;
+        }
+    }
 
     public static final class Manifest {
         public final int formatVersion;
@@ -181,7 +208,7 @@ public final class RuleUpdateManager {
 
     /**
      * Downloads, verifies SHA-256 + strict rule format, persists atomically with previous backup,
-     * and hot-swaps BlocklistEngine without stopping VPN.
+     * and hot-swaps BlocklistEngine without stopping VPN. Cancelling is honoured until the commit starts.
      */
     public static BlocklistEngine.RuleSnapshot downloadAndApply(
             File appFilesDir, Manifest manifest, CancelToken cancelToken) throws IOException {
@@ -193,15 +220,21 @@ public final class RuleUpdateManager {
             throw new IllegalArgumentException(
                     "Downloaded size mismatch: expected " + manifest.sizeBytes + ", got " + rawBytes.length);
         }
-        return applyValidatedRules(appFilesDir, rawBytes, manifest);
+        return applyValidatedRules(appFilesDir, rawBytes, manifest, cancelToken);
     }
 
     /**
      * Validates raw bytes against manifest (SHA-256, ruleCount, strict domain/category/uniqueness),
-     * backs up current active snapshot to previous, writes atomically, and hot-swaps BlocklistEngine.
+     * backs up the active snapshot to previous if it is intact, writes atomically, and hot-swaps
+     * BlocklistEngine. On failure the old rules stay live and on disk.
      */
     public static BlocklistEngine.RuleSnapshot applyValidatedRules(
             File appFilesDir, byte[] rawBytes, Manifest manifest) throws IOException {
+        return applyValidatedRules(appFilesDir, rawBytes, manifest, null);
+    }
+
+    static BlocklistEngine.RuleSnapshot applyValidatedRules(
+            File appFilesDir, byte[] rawBytes, Manifest manifest, CancelToken cancelToken) throws IOException {
         if (rawBytes == null || rawBytes.length == 0 || rawBytes.length > MAX_RULES_BYTES) {
             throw new IllegalArgumentException("Rules payload size out of bounds");
         }
@@ -217,107 +250,207 @@ public final class RuleUpdateManager {
                     "Rule count mismatch: manifest=" + manifest.ruleCount + ", parsed=" + snap.size());
         }
 
+        byte[] next = encode(manifest.version, rawBytes);
         File dir = new File(appFilesDir, DIR_RULES);
-        if (!dir.exists() && !dir.mkdirs()) {
-            throw new IOException("Unable to create rules_store directory");
+        synchronized (STORE_LOCK) {
+            if (cancelToken != null && cancelToken.isCancelled()) {
+                throw new IOException("Cancelled by user");
+            }
+            if (!dir.exists() && !dir.mkdirs()) {
+                throw new IOException("Unable to create rules_store directory");
+            }
+            migrateLegacy(dir, PREVIOUS);
+            migrateLegacy(dir, ACTIVE);
+            Stored current = null;
+            try {
+                current = readSlot(dir, ACTIVE);
+            } catch (IOException damaged) {
+                // Never back up a damaged file: the existing previous version stays the rollback target.
+            }
+            if (current == null || !Arrays.equals(current.file, next)) {
+                try {
+                    // Both files are complete on disk before either rename, so a full disk changes nothing.
+                    writeTmp(dir, ACTIVE, next);
+                    if (current != null) {
+                        writeTmp(dir, PREVIOUS, current.file);
+                        rename(tmpFile(dir, PREVIOUS), slotFile(dir, PREVIOUS));
+                    }
+                    rename(tmpFile(dir, ACTIVE), slotFile(dir, ACTIVE));
+                } catch (IOException e) {
+                    deleteQuietly(tmpFile(dir, ACTIVE));
+                    deleteQuietly(tmpFile(dir, PREVIOUS));
+                    throw e;
+                }
+            }
+            storeNotice = "";
+            BlocklistEngine.getInstance().swapActiveSnapshot(snap);
+            deleteLegacy(dir, ACTIVE);
+            if (current != null) deleteLegacy(dir, PREVIOUS);
         }
-
-        File activeFile = new File(dir, FILE_ACTIVE);
-        File activeMeta = new File(dir, FILE_ACTIVE_META);
-        if (activeFile.isFile() && activeMeta.isFile()) {
-            // Backup previous version atomically before overwriting active
-            writeAtomic(new File(dir, FILE_PREV), readFileBytes(activeFile, MAX_RULES_BYTES));
-            writeAtomic(new File(dir, FILE_PREV_META), readFileBytes(activeMeta, MAX_MANIFEST_BYTES));
-        }
-
-        writeAtomic(activeFile, rawBytes);
-        writeAtomic(activeMeta, encodeMeta(manifest.version, actualHash).getBytes(StandardCharsets.UTF_8));
-
-        BlocklistEngine.getInstance().swapActiveSnapshot(snap);
         return snap;
     }
 
+    /** True only when an intact previous version exists and differs from the rules now in use. */
     public static boolean hasPreviousSnapshot(File appFilesDir) {
-        File dir = new File(appFilesDir, DIR_RULES);
-        return new File(dir, FILE_PREV).isFile() && new File(dir, FILE_PREV_META).isFile();
+        try {
+            Stored prev = readSlot(new File(appFilesDir, DIR_RULES), PREVIOUS);
+            if (prev == null) return false;
+            BlocklistEngine.RuleSnapshot live = BlocklistEngine.getInstance().getActiveSnapshot();
+            return !(prev.snapshot.version.equals(live.version) && prev.snapshot.sha256.equals(live.sha256));
+        } catch (IOException damaged) {
+            return false;
+        }
     }
 
     /**
      * Rolls back to the previous downloaded snapshot atomically without stopping VPN.
+     * The previous file becomes the active one, so repeated rollback doesn't loop.
      */
     public static BlocklistEngine.RuleSnapshot rollbackToPrevious(File appFilesDir) throws IOException {
         File dir = new File(appFilesDir, DIR_RULES);
-        File prevFile = new File(dir, FILE_PREV);
-        File prevMeta = new File(dir, FILE_PREV_META);
-        if (!prevFile.isFile() || !prevMeta.isFile()) {
-            throw new IOException("No previous snapshot available");
+        synchronized (STORE_LOCK) {
+            migrateLegacy(dir, PREVIOUS);
+            Stored prev = readSlot(dir, PREVIOUS);
+            if (prev == null) throw new IOException("No previous snapshot available");
+            rename(slotFile(dir, PREVIOUS), slotFile(dir, ACTIVE));
+            storeNotice = "";
+            BlocklistEngine.getInstance().swapActiveSnapshot(prev.snapshot);
+            deleteLegacy(dir, ACTIVE);
+            return prev.snapshot;
         }
-        byte[] prevBytes = readFileBytes(prevFile, MAX_RULES_BYTES);
-        String[] meta = decodeMeta(new String(readFileBytes(prevMeta, MAX_MANIFEST_BYTES), StandardCharsets.UTF_8));
-        String version = meta[0];
-        String expectedSha = meta[1];
-        if (!expectedSha.isEmpty() && !expectedSha.equalsIgnoreCase(sha256Hex(prevBytes))) {
-            throw new IOException("Previous snapshot integrity check failed");
-        }
-        BlocklistEngine.RuleSnapshot snap = BlocklistEngine.parseSnapshot(
-                new String(prevBytes, StandardCharsets.UTF_8),
-                version,
-                BlocklistEngine.SOURCE_MANUAL_UPDATE,
-                expectedSha,
-                true);
-
-        writeAtomic(new File(dir, FILE_ACTIVE), prevBytes);
-        writeAtomic(new File(dir, FILE_ACTIVE_META), encodeMeta(version, expectedSha).getBytes(StandardCharsets.UTF_8));
-        // Clear previous after promoting it so repeated rollback doesn't loop identically
-        //noinspection ResultOfMethodCallIgnored
-        prevFile.delete();
-        //noinspection ResultOfMethodCallIgnored
-        prevMeta.delete();
-
-        BlocklistEngine.getInstance().swapActiveSnapshot(snap);
-        return snap;
     }
 
     /**
      * Resets active rules back to the built-in offline ruleset shipped inside the APK.
+     * The previous version stays available for an explicit rollback; a restart does not load it.
      */
-    public static void resetToBuiltIn(File appFilesDir) {
+    public static void resetToBuiltIn(File appFilesDir) throws IOException {
         File dir = new File(appFilesDir, DIR_RULES);
-        deleteQuietly(new File(dir, FILE_ACTIVE));
-        deleteQuietly(new File(dir, FILE_ACTIVE_META));
-        BlocklistEngine.getInstance().restoreBuiltInSnapshot();
+        synchronized (STORE_LOCK) {
+            deleteOrThrow(legacyFile(dir, ACTIVE, LEGACY_RULES));
+            deleteOrThrow(legacyFile(dir, ACTIVE, LEGACY_META));
+            deleteOrThrow(slotFile(dir, ACTIVE));
+            storeNotice = "";
+            BlocklistEngine.getInstance().restoreBuiltInSnapshot();
+        }
     }
 
     /**
-     * Loads persisted active snapshot on boot; if corrupted, tries previous snapshot; else returns null (built-in fallback).
+     * Loads the persisted active snapshot on boot. Returns null (built-in rules) when none is active.
+     * If it is damaged, tries the previous snapshot, then built-in, and says why in {@link #getStoreNotice()}.
      */
     public static BlocklistEngine.RuleSnapshot loadPersistedSnapshotOrNull(File appFilesDir) {
         File dir = new File(appFilesDir, DIR_RULES);
-        BlocklistEngine.RuleSnapshot active = tryLoadSingleSnapshot(
-                new File(dir, FILE_ACTIVE), new File(dir, FILE_ACTIVE_META));
-        if (active != null) return active;
-        return tryLoadSingleSnapshot(new File(dir, FILE_PREV), new File(dir, FILE_PREV_META));
-    }
-
-    private static BlocklistEngine.RuleSnapshot tryLoadSingleSnapshot(File rulesFile, File metaFile) {
-        if (!rulesFile.isFile() || !metaFile.isFile()) return null;
-        try {
-            byte[] data = readFileBytes(rulesFile, MAX_RULES_BYTES);
-            String[] meta = decodeMeta(new String(readFileBytes(metaFile, MAX_MANIFEST_BYTES), StandardCharsets.UTF_8));
-            String version = meta[0];
-            String expectedSha = meta[1];
-            if (expectedSha.isEmpty() || !expectedSha.equalsIgnoreCase(sha256Hex(data))) {
+        synchronized (STORE_LOCK) {
+            storeNotice = "";
+            for (String slot : new String[]{PREVIOUS, ACTIVE}) {
+                try {
+                    migrateLegacy(dir, slot);
+                } catch (IOException ignored) {
+                    // The legacy files are untouched and still load below; retried on the next boot.
+                }
+            }
+            try {
+                Stored active = readSlot(dir, ACTIVE);
+                return active == null ? null : active.snapshot;
+            } catch (IOException damaged) {
+                try {
+                    Stored prev = readSlot(dir, PREVIOUS);
+                    if (prev != null) {
+                        storeNotice = "已下載的規則檔損壞，目前改用上一版";
+                        return prev.snapshot;
+                    }
+                } catch (IOException alsoDamaged) {
+                    // Fall through to built-in.
+                }
+                storeNotice = "已下載的規則檔損壞，目前改用內建規則";
                 return null;
             }
-            return BlocklistEngine.parseSnapshot(
-                    new String(data, StandardCharsets.UTF_8),
-                    version,
-                    BlocklistEngine.SOURCE_MANUAL_UPDATE,
-                    expectedSha,
-                    true);
-        } catch (Throwable ignored) {
+        }
+    }
+
+    /** Why boot did not use the last downloaded rules, or empty. Cleared by an update, rollback or reset. */
+    public static String getStoreNotice() {
+        return storeNotice;
+    }
+
+    private static File slotFile(File dir, String slot) {
+        return new File(dir, slot + SNAPSHOT);
+    }
+
+    private static File tmpFile(File dir, String slot) {
+        return new File(dir, slot + SNAPSHOT + ".tmp");
+    }
+
+    private static File legacyFile(File dir, String slot, String suffix) {
+        return new File(dir, slot + suffix);
+    }
+
+    private static byte[] encode(String version, byte[] rules) {
+        byte[] head = (version + "\n").getBytes(StandardCharsets.UTF_8);
+        byte[] body = Arrays.copyOf(head, head.length + rules.length);
+        System.arraycopy(rules, 0, body, head.length, rules.length);
+        byte[] digest = (sha256Hex(body) + "\n").getBytes(StandardCharsets.UTF_8);
+        byte[] out = Arrays.copyOf(digest, digest.length + body.length);
+        System.arraycopy(body, 0, out, digest.length, body.length);
+        return out;
+    }
+
+    /** Returns null when the slot is empty; throws when it holds anything other than a complete snapshot. */
+    private static Stored readSlot(File dir, String slot) throws IOException {
+        File file = slotFile(dir, slot);
+        File legacyRules = legacyFile(dir, slot, LEGACY_RULES);
+        File legacyMeta = legacyFile(dir, slot, LEGACY_META);
+        byte[] data;
+        String version;
+        byte[] rules;
+        if (file.exists()) {
+            data = readFileBytes(file, MAX_RULES_BYTES + MAX_HEADER_BYTES);
+            int rulesAt = 65;
+            while (rulesAt < data.length && data[rulesAt] != '\n') rulesAt++;
+            if (rulesAt >= data.length) throw new IOException("Truncated snapshot");
+            version = new String(data, 65, rulesAt - 65, StandardCharsets.UTF_8);
+            rules = Arrays.copyOfRange(data, rulesAt + 1, data.length);
+            if (!Arrays.equals(data, encode(version, rules))) throw new IOException("Snapshot integrity check failed");
+        } else if (legacyRules.exists() || legacyMeta.exists()) {
+            String[] meta = new String(readFileBytes(legacyMeta, MAX_MANIFEST_BYTES), StandardCharsets.UTF_8)
+                    .split("\\r?\\n");
+            rules = readFileBytes(legacyRules, MAX_RULES_BYTES);
+            if (meta.length < 2 || !meta[1].trim().equalsIgnoreCase(sha256Hex(rules))) {
+                throw new IOException("Snapshot integrity check failed");
+            }
+            version = meta[0].trim();
+            data = encode(version, rules);
+        } else {
             return null;
         }
+        try {
+            return new Stored(data, BlocklistEngine.parseSnapshot(new String(rules, StandardCharsets.UTF_8),
+                    version, BlocklistEngine.SOURCE_MANUAL_UPDATE, sha256Hex(rules), true));
+        } catch (IllegalArgumentException e) {
+            throw new IOException("Snapshot rules invalid: " + e.getMessage());
+        }
+    }
+
+    /** Rewrites an intact two-file slot as one file, then removes the old pair. A damaged pair is left as is. */
+    private static void migrateLegacy(File dir, String slot) throws IOException {
+        if (!slotFile(dir, slot).exists()) {
+            Stored legacy;
+            try {
+                legacy = readSlot(dir, slot);
+            } catch (IOException damaged) {
+                return;
+            }
+            if (legacy == null) return;
+            writeTmp(dir, slot, legacy.file);
+            rename(tmpFile(dir, slot), slotFile(dir, slot));
+        }
+        deleteLegacy(dir, slot);
+    }
+
+    private static void deleteLegacy(File dir, String slot) {
+        deleteQuietly(legacyFile(dir, slot, LEGACY_RULES));
+        deleteQuietly(legacyFile(dir, slot, LEGACY_META));
     }
 
     private static byte[] downloadHttpsBytes(String urlStr, int maxBytes, CancelToken cancelToken) throws IOException {
@@ -362,20 +495,27 @@ public final class RuleUpdateManager {
         }
     }
 
-    private static void writeAtomic(File target, byte[] data) throws IOException {
-        File tmp = new File(target.getParentFile(), target.getName() + ".tmp");
+    private static void step(String op, File f) throws IOException {
+        DiskStep hook = diskStep;
+        if (hook != null) hook.before(op, f.getName());
+    }
+
+    private static void writeTmp(File dir, String slot, byte[] data) throws IOException {
+        File tmp = tmpFile(dir, slot);
+        step("write", tmp);
         try (FileOutputStream fos = new FileOutputStream(tmp)) {
             fos.write(data);
             fos.getFD().sync();
+        } catch (IOException e) {
+            deleteQuietly(tmp);
+            throw e;
         }
-        if (!tmp.renameTo(target)) {
-            // Fallback on filesystems where renameTo fails over an existing file
-            deleteQuietly(target);
-            if (!tmp.renameTo(target)) {
-                deleteQuietly(tmp);
-                throw new IOException("Atomic rename failed for " + target.getName());
-            }
-        }
+    }
+
+    private static void rename(File from, File to) throws IOException {
+        step("rename", to);
+        // rename(2) replaces the target in one step; never delete the target first.
+        if (!from.renameTo(to)) throw new IOException("Atomic rename failed for " + to.getName());
     }
 
     private static byte[] readFileBytes(File file, int maxBytes) throws IOException {
@@ -396,22 +536,17 @@ public final class RuleUpdateManager {
         return out;
     }
 
+    private static void deleteOrThrow(File f) throws IOException {
+        if (!f.exists()) return;
+        step("delete", f);
+        if (!f.delete()) throw new IOException("Unable to delete " + f.getName());
+    }
+
     private static void deleteQuietly(File f) {
-        if (f != null && f.exists()) {
-            //noinspection ResultOfMethodCallIgnored
-            f.delete();
+        try {
+            deleteOrThrow(f);
+        } catch (IOException ignored) {
         }
-    }
-
-    private static String encodeMeta(String version, String sha256) {
-        return version + "\n" + sha256 + "\n";
-    }
-
-    private static String[] decodeMeta(String text) {
-        String[] lines = text.split("\\r?\\n");
-        String v = (lines.length > 0) ? lines[0].trim() : "unknown";
-        String h = (lines.length > 1) ? lines[1].trim() : "";
-        return new String[]{v, h};
     }
 
     private static String requireString(Map<String, String> map, String key) {

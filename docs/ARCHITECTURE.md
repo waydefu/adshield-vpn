@@ -22,6 +22,7 @@ AdShield is an ultra-lightweight, low-battery, rootless Android local DNS ad & p
 3. **Rules & Privacy**:
    - Curated domain rules (1,000–2,000 entries as a reference ceiling, not a quantity KPI); no mega-subscription lists.
    - **Manual-only** rule update check, user-confirmed download, atomic hot-swap, and rollback. **Zero** background rule updates or periodic polling.
+   - Downloaded rules live in `rules_store/active_snapshot.txt` and `previous_snapshot.txt`. Each file holds one digest, the version and the rules, and is replaced by a single rename. Update, rollback and reset share one lock with the live swap. No active file means built-in rules: reset survives a restart and keeps the previous version for an explicit rollback only. Boot reads the previous version only when the active file is damaged, and the settings page says so. Two-file stores from `2.0.0-rc11` and earlier migrate on boot.
    - **Zero** telemetry, analytics SDKs, or automatic upload of user DNS logs.
    - Android backup and device-transfer rules exclude app data. DNS upstream sockets require successful VPN protection, and encrypted lookups verify TLS identity and fail closed. A session owns its resolver, cache and I/O. DoT serializes framing and cancels the protected TCP transport on invalidation.
    - Local signing keys live outside the build directory. GA releases require a supplied release key and acceptance matched to the tagged source and APK payload. Keep the package identity and signer consistent across upgrades.
@@ -33,7 +34,7 @@ AdShield is an ultra-lightweight, low-battery, rootless Android local DNS ad & p
 - System-wide DNS filtering, per-app exclusions, and single-app targeting (`addAllowedApplication` / `addDisallowedApplication`). A missing single-app target stops startup.
 - Quick Settings Tile (`AdShieldTileService`) synced with service state.
 - Temporary 60-second pause with countdown and automatic resume.
-- Persistent user whitelist (highest priority) and custom blacklist.
+- Persistent user whitelist (highest priority) and custom blacklist. Both lists are one immutable value (`UserLists`), so a lookup sees the old lists or the new ones, never a mix. Together they hold at most 5,000 domains; an import is limited to 512 KiB, 20,000 lines and 1,000 characters per line, and going over a limit changes nothing. An import is checked in the background and previewed before it is merged or replaces the lists. If the same text allows and blocks a domain, the last line wins; an imported line also wins over the current lists. A larger list from an older version stays fully in force but cannot grow; it can be exported, trimmed and imported with "replace".
 - Private DNS conflict detection (`Settings.Global` `private_dns_mode=hostname`).
 
 ## Provisional Resource Targets (Verified per PR / Device Gate)

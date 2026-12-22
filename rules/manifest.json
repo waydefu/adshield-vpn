@@ -1,11 +1,11 @@
 {
   "formatVersion": 1,
-  "version": "2026.12.04-w1",
-  "ruleCount": 346,
-  "added": 72,
-  "removed": 15,
-  "sizeBytes": 16512,
-  "sha256": "8efd5331d71f2032912f9cca9d4c3d9a3a33e7972edf88e2f83bf1287450a3b5",
+  "version": "2026.12.22-b1",
+  "ruleCount": 432,
+  "added": 87,
+  "removed": 1,
+  "sizeBytes": 20297,
+  "sha256": "3b1f534cba1064fbb61af91a716be607cdecb0e90a3853287733f77665226471",
   "url": "https://raw.githubusercontent.com/waydefu/adshield-vpn/main/rules/rules.txt",
-  "notes": "Curated structured rules with provider/category/region tags; removed 15 redundant subdomains."
+  "notes": "Taiwan batch 1: HiNet, LikR, PIXNET, OneAD and cross-site sync domains observed on Taiwanese sites; no change to first-party domains."
 }
