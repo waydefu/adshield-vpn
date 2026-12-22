@@ -6,6 +6,7 @@ package com.waydefu.adshield;
  * STARTING charges ten segments in neutral silver and sets three nested rings tumbling like an armillary
  * sphere; if no answer comes they stop, held open. Only ACTIVE closes the ring and turns it green; the rings
  * then swing flat and the toothed one clicks into its detent.
+ * The confirmed start is a short ceremony: light climbs the ring, the gap closes, and the gem rises last.
  */
 final class Core3dMotion {
     enum State { OFF, STARTING, ACTIVE, PAUSED, ERROR }
@@ -20,11 +21,13 @@ final class Core3dMotion {
     /** One tooth of the 36-tooth ring. */
     static final float TOOTH = TURN / 36f;
     /** Tumbling speed of the nested rings (rad/s), and where they stay if the start is never answered. */
-    private static final float[] SPEED = {4.6f, 5.8f, 7.2f}, HOLD = {1.05f, 0.75f, 2.60f};
-    private static final float TUMBLE_SECONDS = 3f, GIMBAL_W = 7f;
+    private static final float[] SPEED = {2.6f, 3.3f, 4.1f}, HOLD = {1.05f, 0.75f, 2.60f};
+    private static final float TUMBLE_SECONDS = 3f, GIMBAL_W = 5f;
+    /** The rings wake one after another (s apart), and never return faster than this (rad/s). */
+    private static final float WAKE = 0.22f, GLIDE = 5f;
 
-    /** ERROR blinks three times, then stays lit so that rendering can stop. Counted in steps of H. */
-    private static final int BLINK = 72, ALARM = 7 * BLINK;
+    /** ERROR breathes three times, then stays lit so that rendering can stop. Counted in steps of H. */
+    private static final int BLINK = 108, ALARM = 7 * BLINK;
     /** Purer than UiPalette.BLOCKED, whose pink reads as decoration once it glows. */
     private static final int ALERT_RED = 0xFFFF3B3B;
 
@@ -51,22 +54,23 @@ final class Core3dMotion {
         float charged = 0f;
         for (int i = 1; i < 11; i++) charged += Math.min(x[LIT + i] / 0.6f, 1f) / 10f;
         // from cold the light has to travel up the ring before the top pair can lock
-        float lock = s == State.ACTIVE ? 0.30f * Math.max(0f, 1f - charged) : 0f;
+        float lock = s == State.ACTIVE ? 0.20f + 0.40f * Math.max(0f, 1f - charged) : 0f;
+        float crown = s == State.ACTIVE ? lock + 0.75f : 0f; // the gem answers last, as the rings land
         for (int i = 0; i < 12; i++) {
             int up = i < 6 ? 5 - i : i - 6; // 0 at the bottom pair, 5 at the top pair
             boolean top = up == 5;
             boolean lit = s == State.ACTIVE || s == State.STARTING && !top
                     || s == State.PAUSED && i % 2 == 0 || s == State.ERROR && !top;
             boolean charging = s == State.ACTIVE || s == State.STARTING;
-            to(LIT + i, !lit ? 0f : s == State.STARTING ? 0.6f : 1f, top ? lock : charging ? 0.055f * up : 0.02f * (5 - up));
+            to(LIT + i, !lit ? 0f : s == State.STARTING ? 0.6f : 1f, top ? lock : charging ? 0.085f * up : 0.045f * (5 - up));
             to(RISE + i, top && !closed ? 0f : s == State.PAUSED && !lit ? 0.62f : 1f, top ? lock : 0f);
         }
-        to(LIFT, s == State.ACTIVE ? 1f : s == State.STARTING ? 0.45f : s == State.PAUSED ? 0.5f : 0f, lock);
-        to(SPIN, closed ? (float) (Math.PI / 3) : 0f, lock);
-        to(GLOW, s == State.ACTIVE ? 1f : s == State.PAUSED || s == State.ERROR ? 0.75f : 0f, lock);
-        to(POWER, closed || s == State.ERROR ? 0f : 1f, lock);
+        to(LIFT, s == State.ACTIVE ? 1f : s == State.STARTING ? 0.45f : s == State.PAUSED ? 0.5f : 0f, crown);
+        to(SPIN, closed ? (float) (Math.PI / 3) : 0f, crown);
+        to(GLOW, s == State.ACTIVE ? 1f : s == State.PAUSED || s == State.ERROR ? 0.75f : 0f, crown);
+        to(POWER, closed || s == State.ERROR ? 0f : 1f, crown);
         to(ALERT, s == State.ERROR ? 1f : 0f, 0f);
-        to(SHIELD, s == State.ACTIVE ? 1f : 0f, lock);
+        to(SHIELD, s == State.ACTIVE ? 1f : 0f, crown);
         to(BARS, s == State.PAUSED ? 1f : 0f, lock);
         to(PITCH, s == State.STARTING ? REST_PITCH + 0.16f : REST_PITCH, lock);
         to(YAW, s == State.STARTING ? -0.20f : 0f, lock);
@@ -81,9 +85,9 @@ final class Core3dMotion {
         int tone = s == State.ACTIVE ? UiPalette.PROTECTED : s == State.PAUSED ? UiPalette.PAUSED
                 : s == State.ERROR ? ALERT_RED : s == State.STARTING ? UiPalette.SILVER : 0;
         for (int c = 0; c < 3 && tone != 0; c++) { // OFF keeps the last colour and fades its light instead
-            to(TONE + c, linear((tone >> (16 - 8 * c)) & 0xFF), s == State.ACTIVE ? lock : 0f);
+            to(TONE + c, linear((tone >> (16 - 8 * c)) & 0xFF), 0f);
         }
-        if (s == State.ERROR) v[YAW] += 2.2f; // a short refusal shake
+        if (s == State.ERROR) v[YAW] += 1.3f; // a short refusal shake
     }
 
     /** The flat position a ring can brake into: the next one ahead, or just the nearest. */
@@ -125,7 +129,7 @@ final class Core3dMotion {
         target[IRIS] = ringsWithin(0.25f) ? 0f : 1f;
         if (alarm > 0) {
             moving = true;
-            float level = --alarm / BLINK % 2 == 0 ? 1f : 0.25f;
+            float level = --alarm / BLINK % 2 == 0 ? 1f : 0.32f;
             for (int i = LIT; i < RISE; i++) if (wait[i] <= 0f) target[i] = next[i] * level;
         }
         for (int i = 0; i < N; i++) {
@@ -134,13 +138,15 @@ final class Core3dMotion {
                 if ((wait[i] -= H) <= 1e-5f) target[i] = next[i];
             }
             if (tumble > 0f && i >= GIMBAL && i < IRIS) {
-                v[i] += (SPEED[i - GIMBAL] - v[i]) * 7f * H;
+                float awake = Math.min(Math.max((TUMBLE_SECONDS - tumble - WAKE * (i - GIMBAL)) / 0.6f, 0f), 1f);
+                v[i] += (SPEED[i - GIMBAL] * awake * awake * (3f - 2f * awake) - v[i]) * 6f * H;
                 x[i] += v[i] * H;
                 continue;
             }
-            float w = i < RISE ? 22f : i < LIFT ? 26f : i < GLOW ? 13f : i < PITCH ? 17f : i < GIMBAL ? 9f : i < IRIS ? GIMBAL_W : i == IRIS ? 12f : i == CLICK ? 40f : 17f;
-            float damp = i >= RISE && i < LIFT ? 0.55f : i == SPIN || i == LIFT ? 0.6f : i == YAW ? 0.5f : i == CLICK ? 0.32f : 1f;
+            float w = i < RISE ? 13f : i < LIFT ? 15f : i < GLOW ? 7.5f : i < PITCH ? 10f : i < GIMBAL ? 6f : i < IRIS ? GIMBAL_W : i == IRIS ? 9f : i == CLICK ? 26f : 10f;
+            float damp = i >= RISE && i < LIFT ? 0.8f : i == SPIN || i == LIFT ? 0.85f : i == YAW ? 0.6f : i == CLICK ? 0.5f : 1f;
             v[i] += (w * w * (target[i] - x[i]) - 2f * damp * w * v[i]) * H;
+            if (i >= GIMBAL && i < IRIS) v[i] = Math.min(Math.max(v[i], -GLIDE), GLIDE);
             x[i] += v[i] * H;
             if (Math.abs(target[i] - x[i]) > 5e-4f || Math.abs(v[i]) > 5e-3f) moving = true;
         }
@@ -159,7 +165,7 @@ final class Core3dMotion {
     }
 
     /** Brief energy release, tied to how fast the gem lights up; 0 at rest. */
-    float flash() { return Math.min(1f, Math.max(0f, v[GLOW] * 0.14f)); }
+    float flash() { return Math.min(1f, Math.max(0f, v[GLOW] * 0.2f)); }
 
     private static float linear(int c8) { return (float) Math.pow(c8 / 255.0, 2.2); }
 }

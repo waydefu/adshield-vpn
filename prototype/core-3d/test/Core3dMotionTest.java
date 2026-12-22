@@ -38,7 +38,7 @@ public final class Core3dMotionTest {
 
     private static int settle(Core3dMotion m) {
         int frames = 0;
-        while (m.update(DT)) check(++frames < 720, "settles within 6 s: " + m.state());
+        while (m.update(DT)) check(++frames < 840, "settles within 7 s: " + m.state());
         return frames;
     }
 
@@ -118,7 +118,7 @@ public final class Core3dMotionTest {
             m.setState(State.ACTIVE);
             float[] last = {m.x[g], m.x[g + 1], m.x[g + 2]};
             for (int f = 0; m.update(DT); f++) {
-                check(f < 330, "locks within 2.75 s");
+                check(f < 390, "locks within 3.25 s");
                 for (int i = 0; i < 3; i++) {
                     check(m.x[g + i] > last[i] - 0.03f, "rings never swing back");
                     last[i] = m.x[g + i];
