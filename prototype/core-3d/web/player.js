@@ -1,5 +1,5 @@
 // WebGL2 host for the shared shader. Same uniforms and frame policy as Core3dView.java.
-import { Motion, LIT, RISE, LIFT, SPIN, GLOW, POWER, TONE, PITCH, GIMBAL, IRIS } from './motion.js';
+import { Motion, LIT, RISE, LIFT, SPIN, GLOW, POWER, TONE, PITCH, GIMBAL, IRIS, ALERT } from './motion.js';
 export class Player {
   constructor(canvas, frag) {
     const gl = this.gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, preserveDrawingBuffer: true });
@@ -27,7 +27,7 @@ export class Player {
     gl.uniform1fv(u.uLit, new Float32Array(x.slice(LIT, LIT + 12)));
     gl.uniform1fv(u.uRise, new Float32Array(x.slice(RISE, RISE + 12)));
     gl.uniform4f(u.uGem, x[LIFT], x[SPIN], x[GLOW], this.motion.flash());
-    gl.uniform3f(u.uGlyph, x[POWER], x[POWER + 1], x[POWER + 2]);
+    gl.uniform4f(u.uGlyph, x[POWER], x[POWER + 1], x[POWER + 2], x[ALERT]);
     gl.uniform3f(u.uTone, x[TONE], x[TONE + 1], x[TONE + 2]);
     gl.uniform2f(u.uCam, x[PITCH], x[PITCH + 1]);
     gl.uniform3f(u.uGimbal, x[GIMBAL], x[GIMBAL + 1], x[GIMBAL + 2]);

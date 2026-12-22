@@ -7,7 +7,7 @@ uniform int uAA;          // samples per axis: 1 while moving, 2 at rest
 uniform float uLit[12];   // status ring segments, clockwise from the top
 uniform float uRise[12];  // 1 seated in the channel, 0 sunk into the body (an open gap)
 uniform vec4 uGem;        // x lift, y spin (rad), z glow, w flash
-uniform vec3 uGlyph;      // weights: power, shield, bars
+uniform vec4 uGlyph;      // weights: power, shield, bars, alert
 uniform vec3 uTone;       // linear state colour
 uniform vec2 uCam;        // pitch, yaw (rad)
 uniform vec3 uGimbal;     // tilt of the nested rings, outermost first (rad); 0 lies flat
@@ -108,7 +108,9 @@ float glyph(vec2 p) {
     float s = max(max(q.x - 0.88, dot(q - vec2(0.0, 1.12), vec2(0.42, 0.907))), dot(q - vec2(0.88, -0.12), vec2(0.755, -0.656)));
     float shield = min(abs(s), min(seg(p, vec2(-0.40, 0.02), vec2(-0.08, -0.32)), seg(p, vec2(-0.08, -0.32), vec2(0.42, 0.36))));
     float bars = max(abs(q.x - 0.42), abs(q.y) - 0.8);
-    return (dot(vec3(power, shield, bars), uGlyph) - 0.088) * 0.225;
+    float alert = abs(max(q.x * 0.866 + (p.y + 0.25) * 0.5, -p.y - 0.25) - 0.62);
+    alert = min(alert, min(seg(p, vec2(0.0, 0.34), vec2(0.0, -0.18)), length(p - vec2(0.0, -0.52)) - 0.02));
+    return (dot(vec4(power, shield, bars, alert), uGlyph) - 0.088) * 0.225;
 }
 
 float symbol(vec3 p) {
@@ -139,7 +141,8 @@ vec3 env(vec3 d, float rough) {
     float w = 0.04 + rough * 0.5;
     float box = smoothstep(0.86 - w, 0.90 + w * 0.6, dot(d, KEY));
     float strip = smoothstep(0.10 + w, 0.02, abs(d.x - 0.72)) * smoothstep(-0.5, 0.5, d.y + d.z);
-    return vec3(0.02, 0.02, 0.026) + vec3(0.05, 0.05, 0.065) * smoothstep(-0.4, 1.0, d.y)
+    float horizon = smoothstep(0.30 + w, 0.0, abs(d.y + 0.30)) * smoothstep(0.95, 0.2, d.z); // low bounce card
+    return vec3(0.016, 0.016, 0.021) + vec3(0.055, 0.057, 0.070) * smoothstep(-0.2, 1.0, d.y) + vec3(0.20, 0.19, 0.18) * horizon
          + vec3(1.0, 0.98, 0.95) * box * mix(2.4, 0.7, rough) + vec3(0.55, 0.6, 0.75) * strip * mix(0.5, 0.12, rough);
 }
 
@@ -157,7 +160,7 @@ float shadow(vec3 p) {
 float occlusion(vec3 p, vec3 n) {
     float o = 0.0;
     for (int i = 1; i < 4; i++) { float h = 0.06 * float(i); o += (h - map(p + n * h).x) / float(i); }
-    return clamp(1.0 - 3.2 * o, 0.0, 1.0);
+    return clamp(1.0 - 3.9 * o, 0.0, 1.0);
 }
 
 float litAt(vec2 p) {
@@ -186,6 +189,12 @@ float traces(vec2 p) {
     return max(line, pad);
 }
 
+// Lathe-turned metal: grooves run around the dial, so a light smears into a fan across them.
+float fan(vec3 t, vec3 n, vec3 h, float k) {
+    float th = dot(t, h);
+    return pow(max(1.0 - th * th, 0.0), k) * pow(max(dot(n, h), 0.0), 6.0);
+}
+
 vec3 shade(vec3 p, vec3 rd, float id) {
     vec3 n = normal(p), r = reflect(rd, n);
     float nv = max(-dot(n, rd), 0.0), fr = pow(1.0 - nv, 5.0);
@@ -204,14 +213,20 @@ vec3 shade(vec3 p, vec3 rd, float id) {
         c += vec3(0.05) * top * smoothstep(0.08, 0.085, dg) * smoothstep(0.30, 0.10, dg);
         return c * mix(0.5, 1.0, ao) + mix(vec3(0.12, 0.12, 0.145) * e, uTone * (e * 1.5 + halo) * boost, power);
     }
-    float tick = step(1.18, rad) * step(-0.145, p.z), turned = 0.5 + 0.5 * sin(rad * 260.0);
-    vec3 f0 = mix(vec3(0.085, 0.085, 0.105), vec3(0.50, 0.51, 0.55), uLock.x);
+    float tick = step(1.18, rad) * step(-0.145, p.z), turned = 0.5 + 0.3 * sin(rad * 260.0) + 0.2 * sin(rad * 97.0 + 1.0);
+    float edge = smoothstep(0.35, 0.60, n.z) * smoothstep(0.93, 0.80, n.z); // chamfers are polished
+    vec3 f0 = mix(vec3(0.150, 0.153, 0.172), vec3(0.50, 0.51, 0.55), uLock.x);
     float rough = 0.28;
-    if (id < 1.5) { f0 = mix(vec3(0.012, 0.012, 0.016) + 0.007 * turned, vec3(0.80, 0.82, 0.86), tick); rough = mix(0.36 + 0.1 * turned, 0.3, tick); }
-    else if (id < 2.5) { f0 = vec3(0.042, 0.042, 0.052); rough = 0.24; }
+    if (id < 1.5) { f0 = mix(vec3(0.040, 0.041, 0.049) * (0.6 + 0.8 * turned) + 0.26 * edge, vec3(0.80, 0.82, 0.86), tick); rough = mix(mix(0.36 + 0.1 * turned, 0.14, edge), 0.3, tick); }
+    else if (id < 2.5) { f0 = vec3(0.085, 0.087, 0.100) * (0.75 + 0.5 * turned) + 0.34 * edge; rough = mix(0.24, 0.12, edge); }
     float sh = shadow(p + n * 0.01);
-    vec3 c = env(r, rough) * (f0 * 1.3 + (1.0 - f0) * fr * 0.5) * mix(0.35, 1.0, sh) + f0 * nl * sh * mix(0.35, 0.9, tick);
+    vec3 c = env(r, rough) * (f0 * 1.3 + (1.0 - f0) * fr * 0.5) * mix(0.15, 1.0, sh) + f0 * nl * sh * mix(0.35, 0.9, tick);
+    vec3 t = vec3(-p.y, p.x, 0.0) / max(rad, 1e-3);
+    float brushed = (0.55 + 0.9 * turned) * (1.0 - tick) * (id > 4.5 ? 1.0 - uLock.x : 1.0);
+    c += f0 * brushed * (vec3(1.0, 0.98, 0.95) * 5.2 * fan(t, n, normalize(KEY - rd), 60.0) * mix(0.15, 1.0, sh)
+                       + vec3(0.62, 0.70, 0.90) * 2.0 * fan(t, n, normalize(vec3(0.80, 0.30, 0.52) - rd), 110.0));
     c = c * ao + spill(p, n) * mix(0.25, 0.6, tick);
+    c = mix(c, uTone * (0.25 + 0.9 * nl), tick * uGlyph.w * 0.75);        // the scale joins the alert
     if (id > 1.5 && id < 2.5) {
         float l = clamp(uLit[int(dial(p.xy)) % 12], 0.0, 1.3), a = cell(p.xy, 12.0) + (rad - 1.0) * 0.55;
         float slit = smoothstep(0.024, 0.018, abs(rad - 1.0)) * smoothstep(0.194, 0.186, abs(a)) * step(0.5, n.z);
@@ -245,11 +260,11 @@ vec4 trace(vec2 uv) {
     for (int i = 0; i < 12; i++) {
         float a = (float(i) + 0.5) * TAU / 12.0;
         vec2 v = q.xy - vec2(sin(a), cos(a));
-        glow += uLit[i] * 0.040 * exp(-dot(v, v) * 9.0);
+        glow += uLit[i] * (0.040 * exp(-dot(v, v) * 9.0) + 0.022 * exp(-dot(v, v) * 3.5));
     }
-    glow = (glow + litAt(q.xy) * 0.10 * exp(-abs(length(q.xy) - 1.0) * 16.0)) * (1.0 + 2.0 * uGem.w);
+    glow = (glow + litAt(q.xy) * 0.18 * exp(-abs(length(q.xy) - 1.0) * 16.0)) * (1.0 + 2.0 * uGem.w);
     vec3 c = hit ? shade(ro + rd * t, rd, h.y) : vec3(0.0);
-    c += uTone * glow * (hit ? 0.13 : 1.0);
+    c += uTone * glow * (hit ? 0.20 : 1.0);
     c = c / (1.0 + max(max(c.r, c.g), c.b) * 0.22) * 1.1;   // soft shoulder that keeps the hue
     c = pow(clamp(c, 0.0, 1.0), vec3(0.4545));
     float fade = smoothstep(1.0, 0.8, length(uv));          // never a visible square edge

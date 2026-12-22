@@ -11,7 +11,7 @@ final class Core3dMotion {
     enum State { OFF, STARTING, ACTIVE, PAUSED, ERROR }
 
     static final int LIT = 0, RISE = 12, LIFT = 24, SPIN = 25, GLOW = 26, POWER = 27, SHIELD = 28, BARS = 29,
-            TONE = 30, PITCH = 33, YAW = 34, GIMBAL = 35, IRIS = 38, CLICK = 39, N = 40;
+            TONE = 30, PITCH = 33, YAW = 34, GIMBAL = 35, IRIS = 38, CLICK = 39, ALERT = 40, N = 41;
     private static final float H = 1f / 240f;
     /** A stalled frame may not advance the animation by more than this. */
     private static final float MAX_DT = 0.1f;
@@ -23,6 +23,11 @@ final class Core3dMotion {
     private static final float[] SPEED = {4.6f, 5.8f, 7.2f}, HOLD = {1.05f, 0.75f, 2.60f};
     private static final float TUMBLE_SECONDS = 3f, GIMBAL_W = 7f;
 
+    /** ERROR blinks three times, then stays lit so that rendering can stop. Counted in steps of H. */
+    private static final int BLINK = 72, ALARM = 7 * BLINK;
+    /** Purer than UiPalette.BLOCKED, whose pink reads as decoration once it glows. */
+    private static final int ALERT_RED = 0xFFFF3B3B;
+
     final float[] x = new float[N];
     final float[] v = new float[N];
     private final float[] target = new float[N];
@@ -31,6 +36,7 @@ final class Core3dMotion {
     private State state = State.OFF;
     private float carry;
     private float tumble; // seconds of free tumbling left
+    private int alarm;    // steps of blinking left
 
     Core3dMotion() {
         setState(State.OFF);
@@ -50,15 +56,16 @@ final class Core3dMotion {
             int up = i < 6 ? 5 - i : i - 6; // 0 at the bottom pair, 5 at the top pair
             boolean top = up == 5;
             boolean lit = s == State.ACTIVE || s == State.STARTING && !top
-                    || s == State.PAUSED && i % 2 == 0 || s == State.ERROR && up == 4;
+                    || s == State.PAUSED && i % 2 == 0 || s == State.ERROR && !top;
             boolean charging = s == State.ACTIVE || s == State.STARTING;
             to(LIT + i, !lit ? 0f : s == State.STARTING ? 0.6f : 1f, top ? lock : charging ? 0.055f * up : 0.02f * (5 - up));
             to(RISE + i, top && !closed ? 0f : s == State.PAUSED && !lit ? 0.62f : 1f, top ? lock : 0f);
         }
         to(LIFT, s == State.ACTIVE ? 1f : s == State.STARTING ? 0.45f : s == State.PAUSED ? 0.5f : 0f, lock);
         to(SPIN, closed ? (float) (Math.PI / 3) : 0f, lock);
-        to(GLOW, s == State.ACTIVE ? 1f : s == State.PAUSED ? 0.75f : 0f, lock);
-        to(POWER, closed ? 0f : 1f, lock);
+        to(GLOW, s == State.ACTIVE ? 1f : s == State.PAUSED || s == State.ERROR ? 0.75f : 0f, lock);
+        to(POWER, closed || s == State.ERROR ? 0f : 1f, lock);
+        to(ALERT, s == State.ERROR ? 1f : 0f, 0f);
         to(SHIELD, s == State.ACTIVE ? 1f : 0f, lock);
         to(BARS, s == State.PAUSED ? 1f : 0f, lock);
         to(PITCH, s == State.STARTING ? REST_PITCH + 0.16f : REST_PITCH, lock);
@@ -66,12 +73,13 @@ final class Core3dMotion {
         next[CLICK] = closed ? TOOTH : 0f; // step() releases it once the rings are flat
         next[IRIS] = s == State.STARTING ? 1f : 0f;
         tumble = s == State.STARTING ? TUMBLE_SECONDS : 0f;
+        alarm = s == State.ERROR ? ALARM : 0;
         for (int g = 0; g < 3; g++) {
             next[GIMBAL + g] = s == State.STARTING ? HOLD[g] : 0f;
             if (s != State.STARTING) target[GIMBAL + g] = flat(GIMBAL + g, s == State.ACTIVE);
         }
         int tone = s == State.ACTIVE ? UiPalette.PROTECTED : s == State.PAUSED ? UiPalette.PAUSED
-                : s == State.ERROR ? UiPalette.BLOCKED : s == State.STARTING ? UiPalette.SILVER : 0;
+                : s == State.ERROR ? ALERT_RED : s == State.STARTING ? UiPalette.SILVER : 0;
         for (int c = 0; c < 3 && tone != 0; c++) { // OFF keeps the last colour and fades its light instead
             to(TONE + c, linear((tone >> (16 - 8 * c)) & 0xFF), s == State.ACTIVE ? lock : 0f);
         }
@@ -115,6 +123,11 @@ final class Core3dMotion {
         }
         target[CLICK] = ringsWithin(0.06f) ? next[CLICK] : 0f;
         target[IRIS] = ringsWithin(0.25f) ? 0f : 1f;
+        if (alarm > 0) {
+            moving = true;
+            float level = --alarm / BLINK % 2 == 0 ? 1f : 0.25f;
+            for (int i = LIT; i < RISE; i++) if (wait[i] <= 0f) target[i] = next[i] * level;
+        }
         for (int i = 0; i < N; i++) {
             if (wait[i] > 0f) {
                 moving = true;
@@ -125,7 +138,7 @@ final class Core3dMotion {
                 x[i] += v[i] * H;
                 continue;
             }
-            float w = i < RISE ? 22f : i < LIFT ? 26f : i < GLOW ? 13f : i < PITCH ? 17f : i < GIMBAL ? 9f : i < IRIS ? GIMBAL_W : i == IRIS ? 12f : 40f;
+            float w = i < RISE ? 22f : i < LIFT ? 26f : i < GLOW ? 13f : i < PITCH ? 17f : i < GIMBAL ? 9f : i < IRIS ? GIMBAL_W : i == IRIS ? 12f : i == CLICK ? 40f : 17f;
             float damp = i >= RISE && i < LIFT ? 0.55f : i == SPIN || i == LIFT ? 0.6f : i == YAW ? 0.5f : i == CLICK ? 0.32f : 1f;
             v[i] += (w * w * (target[i] - x[i]) - 2f * damp * w * v[i]) * H;
             x[i] += v[i] * H;
@@ -142,6 +155,7 @@ final class Core3dMotion {
             v[i] = wait[i] = 0f;
         }
         carry = tumble = 0f;
+        alarm = 0;
     }
 
     /** Brief energy release, tied to how fast the gem lights up; 0 at rest. */

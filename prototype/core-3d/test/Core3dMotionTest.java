@@ -18,6 +18,7 @@ public final class Core3dMotionTest {
         onlyActiveClosesTheRing();
         interruptionsAreContinuous();
         ringsTumbleThenLock();
+        errorRaisesTheAlarm();
         restIsStable();
         stalledFrameIsBounded();
         System.out.println("CORE3D_MOTION_TESTS_PASS (" + checks + " checks)");
@@ -128,6 +129,28 @@ public final class Core3dMotionTest {
             }
             check(m.x[g] == 0f && m.x[iris] == 0f && m.x[click] == Core3dMotion.TOOTH, "flat, shut and locked");
         }
+    }
+
+    /** ERROR blinks a bounded number of times, then rests with everything but the open gap lit. */
+    private static void errorRaisesTheAlarm() {
+        Core3dMotion m = new Core3dMotion();
+        m.setState(State.ERROR);
+        int dips = 0;
+        boolean low = true;
+        while (m.update(DT)) {
+            float l = m.x[Core3dMotion.LIT + 3];
+            if (low && l > 0.8f) low = false;
+            else if (!low && l < 0.4f) {
+                low = true;
+                dips++;
+            }
+        }
+        check(dips == 3 && !low, "three dips, then steady: " + dips);
+        for (int i = 0; i < 12; i++) check(m.x[i] == (i == 0 || i == 11 ? 0f : 1f), "ten segments lit, gap dark");
+        check(m.x[Core3dMotion.ALERT] == 1f && m.x[Core3dMotion.POWER] == 0f && m.x[Core3dMotion.RISE] == 0f, "alert symbol, gap open");
+        m.setState(State.ACTIVE);
+        settle(m);
+        check(m.x[Core3dMotion.ALERT] == 0f && m.x[Core3dMotion.SHIELD] == 1f, "a later start clears the alert");
     }
 
     private static void restIsStable() {

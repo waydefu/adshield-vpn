@@ -246,7 +246,7 @@ class Core3dView extends FrameLayout implements TextureView.SurfaceTextureListen
             GLES30.glUniform1fv(at[2], 12, x, Core3dMotion.LIT);
             GLES30.glUniform1fv(at[3], 12, x, Core3dMotion.RISE);
             GLES30.glUniform4f(at[4], x[Core3dMotion.LIFT], x[Core3dMotion.SPIN], x[Core3dMotion.GLOW], motion.flash());
-            GLES30.glUniform3fv(at[5], 1, x, Core3dMotion.POWER);
+            GLES30.glUniform4f(at[5], x[Core3dMotion.POWER], x[Core3dMotion.SHIELD], x[Core3dMotion.BARS], x[Core3dMotion.ALERT]);
             GLES30.glUniform3fv(at[6], 1, x, Core3dMotion.TONE);
             GLES30.glUniform2fv(at[7], 1, x, Core3dMotion.PITCH);
             GLES30.glUniform3fv(at[8], 1, x, Core3dMotion.GIMBAL);
