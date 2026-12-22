@@ -213,18 +213,18 @@ vec3 shade(vec3 p, vec3 rd, float id) {
         c += vec3(0.05) * top * smoothstep(0.08, 0.085, dg) * smoothstep(0.30, 0.10, dg);
         return c * mix(0.5, 1.0, ao) + mix(vec3(0.12, 0.12, 0.145) * e, uTone * (e * 1.5 + halo) * boost, power);
     }
-    float tick = step(1.18, rad) * step(-0.145, p.z), turned = 0.5 + 0.3 * sin(rad * 260.0) + 0.2 * sin(rad * 97.0 + 1.0);
-    float edge = smoothstep(0.35, 0.60, n.z) * smoothstep(0.93, 0.80, n.z); // chamfers are polished
-    vec3 f0 = mix(vec3(0.150, 0.153, 0.172), vec3(0.50, 0.51, 0.55), uLock.x);
-    float rough = 0.28;
-    if (id < 1.5) { f0 = mix(vec3(0.040, 0.041, 0.049) * (0.6 + 0.8 * turned) + 0.26 * edge, vec3(0.80, 0.82, 0.86), tick); rough = mix(mix(0.36 + 0.1 * turned, 0.14, edge), 0.3, tick); }
-    else if (id < 2.5) { f0 = vec3(0.085, 0.087, 0.100) * (0.75 + 0.5 * turned) + 0.34 * edge; rough = mix(0.24, 0.12, edge); }
+    float tick = step(1.18, rad) * step(-0.145, p.z), turned = fract(sin(dot(floor(p.xy * 150.0), vec2(12.99, 78.23))) * 43758.5);
+    float edge = smoothstep(0.35, 0.60, n.z) * smoothstep(0.93, 0.80, n.z); // chamfers catch a little more light
+    vec3 f0 = mix(vec3(0.075, 0.077, 0.087), vec3(0.50, 0.51, 0.55), uLock.x);
+    float rough = mix(0.62, 0.28, uLock.x);
+    if (id < 1.5) { f0 = mix(vec3(0.034, 0.035, 0.041) * (0.88 + 0.24 * turned) + 0.045 * edge, vec3(0.80, 0.82, 0.86), tick); rough = mix(mix(0.72, 0.5, edge), 0.3, tick); }
+    else if (id < 2.5) { f0 = vec3(0.052, 0.053, 0.061) * (0.88 + 0.24 * turned) + 0.06 * edge; rough = mix(0.66, 0.48, edge); }
     float sh = shadow(p + n * 0.01);
     vec3 c = env(r, rough) * (f0 * 1.3 + (1.0 - f0) * fr * 0.5) * mix(0.15, 1.0, sh) + f0 * nl * sh * mix(0.35, 0.9, tick);
     vec3 t = vec3(-p.y, p.x, 0.0) / max(rad, 1e-3);
-    float brushed = (0.55 + 0.9 * turned) * (1.0 - tick) * (id > 4.5 ? 1.0 - uLock.x : 1.0);
-    c += f0 * brushed * (vec3(1.0, 0.98, 0.95) * 5.2 * fan(t, n, normalize(KEY - rd), 60.0) * mix(0.15, 1.0, sh)
-                       + vec3(0.62, 0.70, 0.90) * 2.0 * fan(t, n, normalize(vec3(0.80, 0.30, 0.52) - rd), 110.0));
+    float brushed = (0.88 + 0.24 * turned) * (1.0 - tick) * (id > 4.5 ? 1.0 - uLock.x : 1.0);
+    c += f0 * brushed * (vec3(1.0, 0.98, 0.95) * 1.7 * fan(t, n, normalize(KEY - rd), 14.0) * mix(0.15, 1.0, sh)
+                       + vec3(0.62, 0.70, 0.90) * 0.6 * fan(t, n, normalize(vec3(0.80, 0.30, 0.52) - rd), 24.0));
     c = c * ao + spill(p, n) * mix(0.25, 0.6, tick);
     c = mix(c, uTone * (0.25 + 0.9 * nl), tick * uGlyph.w * 0.75);        // the scale joins the alert
     if (id > 1.5 && id < 2.5) {
