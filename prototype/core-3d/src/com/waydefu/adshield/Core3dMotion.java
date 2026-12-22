@@ -55,7 +55,9 @@ final class Core3dMotion {
         for (int i = 1; i < 11; i++) charged += Math.min(x[LIT + i] / 0.6f, 1f) / 10f;
         // from cold the light has to travel up the ring before the top pair can lock
         float lock = s == State.ACTIVE ? 0.20f + 0.40f * Math.max(0f, 1f - charged) : 0f;
-        float crown = s == State.ACTIVE ? lock + 0.75f : 0f; // the gem answers last, as the rings land
+        // from cold the gem answers last, as the rings land; a resume or a recovery does not wait for that.
+        // All four symbols share this delay: their weights must always add up to one.
+        float crown = s == State.ACTIVE && x[POWER] > 0.5f ? lock + 0.75f : lock;
         for (int i = 0; i < 12; i++) {
             int up = i < 6 ? 5 - i : i - 6; // 0 at the bottom pair, 5 at the top pair
             boolean top = up == 5;
@@ -69,9 +71,9 @@ final class Core3dMotion {
         to(SPIN, closed ? (float) (Math.PI / 3) : 0f, crown);
         to(GLOW, s == State.ACTIVE ? 1f : s == State.PAUSED || s == State.ERROR ? 0.75f : 0f, crown);
         to(POWER, closed || s == State.ERROR ? 0f : 1f, crown);
-        to(ALERT, s == State.ERROR ? 1f : 0f, 0f);
+        to(ALERT, s == State.ERROR ? 1f : 0f, crown);
         to(SHIELD, s == State.ACTIVE ? 1f : 0f, crown);
-        to(BARS, s == State.PAUSED ? 1f : 0f, lock);
+        to(BARS, s == State.PAUSED ? 1f : 0f, crown);
         to(PITCH, s == State.STARTING ? REST_PITCH + 0.16f : REST_PITCH, lock);
         to(YAW, s == State.STARTING ? -0.20f : 0f, lock);
         next[CLICK] = closed ? TOOTH : 0f; // step() releases it once the rings are flat

@@ -91,6 +91,9 @@ public final class Core3dMotionTest {
             if (random.nextInt(25) == 0) m.setState(all[random.nextInt(all.length)]);
             System.arraycopy(m.x, 0, before, 0, before.length);
             m.update(DT);
+            // the shader blends the symbols by weight: with no weight it would fill the whole gem
+            float symbols = m.x[Core3dMotion.POWER] + m.x[Core3dMotion.SHIELD] + m.x[Core3dMotion.BARS] + m.x[Core3dMotion.ALERT];
+            check(Math.abs(symbols - 1f) < 0.01f, "one symbol in total, was " + symbols);
             for (int i = 0; i < before.length; i++) {
                 double step = m.x[i] - before[i];
                 boolean angle = i >= Core3dMotion.GIMBAL && i < Core3dMotion.IRIS;

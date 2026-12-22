@@ -15,7 +15,7 @@ export class Motion {
     const { x } = this, closed = s === 'ACTIVE' || s === 'PAUSED';
     let charged = 0;
     for (let i = 1; i < 11; i++) charged += Math.min(x[LIT + i] / 0.6, 1) / 10;
-    const lock = s === 'ACTIVE' ? 0.20 + 0.40 * Math.max(0, 1 - charged) : 0, crown = s === 'ACTIVE' ? lock + 0.75 : 0;
+    const lock = s === 'ACTIVE' ? 0.20 + 0.40 * Math.max(0, 1 - charged) : 0, crown = s === 'ACTIVE' && x[POWER] > 0.5 ? lock + 0.75 : lock;
     for (let i = 0; i < 12; i++) {
       const up = i < 6 ? 5 - i : i - 6, top = up === 5;
       const lit = s === 'ACTIVE' || (s === 'STARTING' && !top) || (s === 'PAUSED' && i % 2 === 0) || (s === 'ERROR' && !top);
@@ -27,9 +27,9 @@ export class Motion {
     this.to(SPIN, closed ? Math.PI / 3 : 0, crown);
     this.to(GLOW, s === 'ACTIVE' ? 1 : s === 'PAUSED' || s === 'ERROR' ? 0.75 : 0, crown);
     this.to(POWER, closed || s === 'ERROR' ? 0 : 1, crown);
-    this.to(ALERT, s === 'ERROR' ? 1 : 0, 0);
+    this.to(ALERT, s === 'ERROR' ? 1 : 0, crown);
     this.to(SHIELD, s === 'ACTIVE' ? 1 : 0, crown);
-    this.to(BARS, s === 'PAUSED' ? 1 : 0, lock);
+    this.to(BARS, s === 'PAUSED' ? 1 : 0, crown);
     this.to(PITCH, s === 'STARTING' ? REST_PITCH + 0.16 : REST_PITCH, lock);
     this.to(YAW, s === 'STARTING' ? -0.20 : 0, lock);
     this.next[CLICK] = closed ? TOOTH : 0;
