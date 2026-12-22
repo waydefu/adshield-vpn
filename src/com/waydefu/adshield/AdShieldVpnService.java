@@ -291,6 +291,8 @@ public final class AdShieldVpnService extends VpnService {
                 getPackageName(),
                 pkg -> {
                     try {
+                        // addAllowedApplication accepts a package that is gone: the VPN would run and filter nothing
+                        getPackageManager().getPackageInfo(pkg, 0);
                         builder.addAllowedApplication(pkg);
                         return true;
                     } catch (Exception e) {
