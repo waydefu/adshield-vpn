@@ -962,8 +962,10 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
 
         BlocklistEngine.RuleSnapshot snapRules = engine.getActiveSnapshot();
         String srcLabel = BlocklistEngine.SOURCE_MANUAL_UPDATE.equals(snapRules.source) ? "手動更新" : "內建";
+        String ruleNotice = RuleUpdateManager.getStoreNotice();
         rulesCountSubtitle.setText(srcLabel + " " + snapRules.version + "（" + snapRules.size() + " 條）· 自訂黑 "
-                + engine.getUserBlacklistCount() + " · 白 " + engine.getUserWhitelistCount());
+                + engine.getUserBlacklistCount() + " · 白 " + engine.getUserWhitelistCount()
+                + (ruleNotice.isEmpty() ? "" : "\n" + ruleNotice));
 
         String dohTag = engine.isBlockKnownDoh() ? " · 已擋 DoH 繞道" : "";
         privacySubtitle.setText(engine.getUpstreamMode().displayLabel + dohTag);
@@ -1742,7 +1744,9 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         BlocklistEngine engine = BlocklistEngine.getInstance();
         BlocklistEngine.RuleSnapshot snap = engine.getActiveSnapshot();
         boolean hasPrev = RuleUpdateManager.hasPreviousSnapshot(getFilesDir());
-        boolean isUpdated = BlocklistEngine.SOURCE_MANUAL_UPDATE.equals(snap.source);
+        // Also offered after a damaged download, where reset removes the damaged file
+        boolean canReset = BlocklistEngine.SOURCE_MANUAL_UPDATE.equals(snap.source)
+                || !RuleUpdateManager.getStoreNotice().isEmpty();
 
         List<String> opts = new ArrayList<>();
         opts.add("手動檢查規則更新（HTTPS）");
@@ -1751,7 +1755,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         opts.add("檢視／移除自訂黑名單（" + engine.getUserBlacklistCount() + "）");
         opts.add("檢視／移除自訂白名單（" + engine.getUserWhitelistCount() + "）");
         if (hasPrev) opts.add("回退上一版規則");
-        if (isUpdated) opts.add("恢復內建離線規則");
+        if (canReset) opts.add("恢復內建離線規則");
 
         String[] options = opts.toArray(new String[0]);
         new AlertDialog.Builder(this)
@@ -1850,22 +1854,40 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         }, "AdShield-RuleDownload").start();
     }
 
+    // Off the UI thread: both wait for a running update and touch the disk.
     private void performRollbackToPrevious() {
-        try {
-            BlocklistEngine.RuleSnapshot snap = RuleUpdateManager.rollbackToPrevious(getFilesDir());
-            Toast.makeText(this, "已回退至上一版規則：" + snap.version + "（" + snap.size() + " 條）\n"
-                    + AppCopy.TOAST_ROLLBACK, Toast.LENGTH_LONG).show();
-            refreshUi();
-        } catch (Exception e) {
-            Toast.makeText(this, "回退失敗：" + e.getMessage(), Toast.LENGTH_LONG).show();
-        }
+        new Thread(() -> {
+            String msg;
+            try {
+                BlocklistEngine.RuleSnapshot snap = RuleUpdateManager.rollbackToPrevious(getFilesDir());
+                msg = "已回退至上一版規則：" + snap.version + "（" + snap.size() + " 條）\n" + AppCopy.TOAST_ROLLBACK;
+            } catch (Exception e) {
+                msg = "回退失敗（維持原規則）：" + e.getMessage();
+            }
+            showRuleStoreResult(msg);
+        }, "AdShield-RuleRollback").start();
     }
 
     private void performResetToBuiltIn() {
-        RuleUpdateManager.resetToBuiltIn(getFilesDir());
-        BlocklistEngine.RuleSnapshot snap = BlocklistEngine.getInstance().getActiveSnapshot();
-        Toast.makeText(this, "已恢復內建離線規則（" + snap.size() + " 條）\n" + AppCopy.TOAST_RESET, Toast.LENGTH_LONG).show();
-        refreshUi();
+        new Thread(() -> {
+            String msg;
+            try {
+                RuleUpdateManager.resetToBuiltIn(getFilesDir());
+                msg = "已恢復內建離線規則（" + BlocklistEngine.getInstance().getBuiltInSnapshot().size() + " 條）\n"
+                        + AppCopy.TOAST_RESET;
+            } catch (Exception e) {
+                msg = "恢復失敗（維持原規則）：" + e.getMessage();
+            }
+            showRuleStoreResult(msg);
+        }, "AdShield-RuleReset").start();
+    }
+
+    private void showRuleStoreResult(String msg) {
+        runOnUiThread(() -> {
+            if (isFinishing()) return;
+            Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+            refreshUi();
+        });
     }
 
     private void promptAddDomain(boolean isBlacklist) {

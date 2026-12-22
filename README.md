@@ -97,7 +97,7 @@ export ANDROID_HOME=/path/to/android-sdk
 │   ├── CoreStaticView.java                 # 首頁靜態光影核心（Canvas）
 │   ├── DonutChartView.java、TrendBarChartView.java  # 原生 Canvas 圖表
 │   └── UiPalette.java、UiType.java         # 色彩 token 與字型層級
-└── test/                                   # 10 組 JVM 測試、規則匹配基準與發行檢查
+└── test/                                   # 12 組 JVM 測試、規則匹配基準與發行檢查
 ```
 
 ---
