@@ -230,7 +230,7 @@ ad-0162|onead.com.tw|OneAD|ad|tw
 ad-0163|ad-specs.guoshipartners.com|OneAD|ad|tw
 ad-0164|doublemax.net|ClickForce|ad|tw
 ad-0165|clickforce.com.tw|ClickForce|ad|tw
-ad-0166|cdn.holmesmind.com|ClickForce|ad|tw
+ad-0166|holmesmind.com|ClickForce|ad|tw
 ad-0167|sitemaji.com|SiteMaji|ad|tw
 ad-0168|appier.net|Appier|ad|tw
 ad-0169|ad.ettoday.net|ETtoday Ads|ad|tw
@@ -349,3 +349,91 @@ sy-0022|smetrics.samsung.com|Samsung Telemetry|system_ad|global
 sy-0023|ad.samsungadhub.com|Samsung Ads|system_ad|global
 sy-0024|metrics.data.hicloud.com|Huawei Telemetry|system_ad|cn
 sy-0025|adx-drcn.op.dbankcloud.cn|Huawei Ads|system_ad|cn
+
+# Batch 2026-12-22 (#38): observed on Taiwanese sites, evidence in rules/coverage/
+ad-0210|ssp.hinet.net|HiNet SSP|ad|tw
+ad-0211|pixads.1px.tw|PIXNET Ads|ad|tw
+ad-0212|amgs5.com|ChinaTimes Ads|ad|tw
+ad-0213|onead.onevision.com.tw|OneAD|ad|tw
+ad-0214|onead-v6.onevision.com.tw|OneAD|ad|tw
+ad-0215|adhacker.online|AdHacker|ad|tw
+ad-0216|aralego.com|ucfunnel|ad|tw
+ad-0217|api.popin.tw|popIn|ad|tw
+ad-0218|pacplatform.net|Pacplatform|ad|tw
+tr-0044|advividnetwork.com|LikR|tracker|tw
+tr-0045|auto-load-balancer.likr.com.tw|LikR|tracker|tw
+tr-0046|auto-cdn.likr.com.tw|LikR|tracker|tw
+tr-0047|r.adgeek.net|AdGeek|tracker|tw
+tr-0048|ad.tagtoo.co|Tagtoo|tracker|tw
+tr-0049|ecs.tagtoo.co|Tagtoo|tracker|tw
+tr-0050|uec.tagtoo.co|Tagtoo|tracker|tw
+an-0070|tr.line.me|LINE Analytics|analytics|tw
+an-0071|pv6.ltn.com.tw|LTN Analytics|analytics|tw
+an-0072|track.data.gamania.com|Gamania Analytics|analytics|tw
+ad-0219|genieessp.com|Geniee|ad|jp
+ad-0220|genieesspv.jp|Geniee|ad|jp
+ad-0221|gssprt.jp|Geniee|ad|jp
+ad-0222|l.logly.co.jp|Logly|ad|jp
+ad-0223|b.logly.co.jp|Logly|ad|jp
+ad-0224|sync.logly.co.jp|Logly|ad|jp
+ad-0225|impact-ad.jp|Impact Ad|ad|jp
+ad-0226|astg.widerplanet.com|Wider Planet|ad|kr
+ad-0227|cm.nhnace.com|NHN ACE|ad|kr
+ad-0228|ssp.mman.kr|Mezzo|ad|kr
+ad-0229|act.ds.kakao.com|Kakao Ads|ad|kr
+ad-0230|googletagservices.com|Google AdMob|ad|global
+ad-0231|creativecdn.com|RTB House|ad|global
+ad-0232|openxcdn.net|OpenX|ad|global
+ad-0233|360yield.com|Improve Digital|ad|global
+ad-0234|admanmedia.com|Adman Media|ad|global
+ad-0235|1rx.io|Unruly|ad|global
+ad-0236|sync.targeting.unrulymedia.com|Unruly|ad|global
+ad-0237|loopme.me|LoopMe|ad|global
+ad-0238|user-sync.fwmrm.net|FreeWheel|ad|global
+ad-0239|ssc-cms.33across.com|33Across|ad|global
+ad-0240|tynt.com|33Across|ad|global
+ad-0241|a-mx.com|AdaptMX|ad|global
+ad-0242|a-mo.net|AdaptMX|ad|global
+ad-0243|amxrtb.com|AdaptMX|ad|global
+ad-0244|cdn.adpushup.com|AdPushup|ad|global
+ad-0245|e3.adpushup.com|AdPushup|ad|global
+ad-0246|sync.aniview.com|Aniview|ad|global
+ad-0247|bfmio.com|Beachfront|ad|global
+ad-0248|t.adx.opera.com|Opera Ads|ad|global
+ad-0249|t.oa.opera.com|Opera Ads|ad|global
+ad-0250|s.seedtag.com|Seedtag|ad|global
+ad-0251|pixel-sync.sitescout.com|SiteScout|ad|global
+ad-0252|srv.stackadapt.com|StackAdapt|ad|global
+ad-0253|bidr.io|Beeswax|ad|global
+ad-0254|rfihub.com|Zeta|ad|global
+ad-0255|tribalfusion.com|Tribal Fusion|ad|global
+ad-0256|ipredictive.com|Adelphic|ad|global
+ad-0257|postrelease.com|Nativo|ad|global
+ad-0258|mfadsrvr.com|MediaForce|ad|global
+ad-0259|rtbwise.com|RTBWise|ad|global
+ad-0260|um.simpli.fi|Simplifi|ad|global
+ad-0261|hb.trustedstack.com|Media.net|ad|global
+ad-0262|a.vidoomy.com|Vidoomy|ad|global
+ad-0263|ad.vidoomy.com|Vidoomy|ad|global
+ad-0264|ads.vidoomy.com|Vidoomy|ad|global
+ad-0265|vpaid.vidoomy.com|Vidoomy|ad|global
+ad-0266|omnitagjs.com|Omnitag|ad|global
+ad-0267|sync.ingage.tech|InGage|ad|global
+ad-0268|csync.copper6.com|Copper6|ad|global
+ad-0269|ssp.disqus.com|Disqus Ads|ad|global
+ad-0270|tempest.services.disqus.com|Disqus Ads|ad|global
+tr-0051|id5-sync.com|ID5|tracker|global
+tr-0052|eu-1-id5-sync.com|ID5|tracker|global
+tr-0053|pippio.com|LiveRamp|tracker|global
+tr-0054|liadm.com|LiveIntent|tracker|global
+tr-0055|match.deepintent.com|DeepIntent|tracker|global
+tr-0056|pixel.onaudience.com|OnAudience|tracker|global
+tr-0057|thrtle.com|Throtle|tracker|global
+tr-0058|pxl.connexity.net|Connexity|tracker|global
+tr-0059|mookie1.com|Mookie|tracker|global
+tr-0060|ml314.com|Bombora|tracker|global
+tr-0061|mwzeom.zeotap.com|Zeotap|tracker|global
+tr-0062|rt.ad-score.com|AdScore|tracker|global
+tr-0063|cdn.delivrfy.cloud|Delivrfy|tracker|global
+an-0073|static.cloudflareinsights.com|Cloudflare Web Analytics|analytics|global
+an-0074|in.treasuredata.com|Treasure Data|analytics|global
