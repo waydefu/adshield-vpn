@@ -28,16 +28,19 @@ float box(vec3 q, vec3 b) { q = abs(q) - b; return length(max(q, 0.0)) + min(max
 // Angle within one of n cells around the dial, in radians, 0 at the cell centre.
 float cell(vec2 p, float n) { return (fract(atan(p.x, p.y) / TAU * n) - 0.5) * TAU / n; }
 
+// The same from an angle that is already known, in turns.
+float cellAt(float w, float n) { return (fract(w * n) - 0.5) * TAU / n; }
+
 // Twelve machined blocks with slanted ends and a chamfered top; light only leaves through a slit.
-float ring(vec3 p) {
-    float r = length(p.xy) - 1.0, z = p.z - 0.02 + (1.0 - uRise[int(dial(p.xy)) % 12]) * 0.26;
-    float a = cell(p.xy, 12.0) + r * 0.55;
+float ring(vec3 p, float w) {
+    float r = length(p.xy) - 1.0, z = p.z - 0.02 + (1.0 - uRise[int(fract(w) * 12.0) % 12]) * 0.26;
+    float a = cellAt(w, 12.0) + r * 0.55;
     float d = box(vec3(a, r, z), vec3(0.222, 0.078, 0.07));
     d = max(d, (abs(r) + z - 0.115) * 0.7071);
     return max(d, -box(vec3(a, r, z - 0.07), vec3(0.19, 0.021, 0.022)));
 }
 
-float body(vec3 p) {
+float body(vec3 p, float w) {
     float r = length(p.xy);
     float d = max(r - 1.13, abs(p.z + 0.24) - 0.24);
     d = max(d, -max(r - 0.875, -0.14 - p.z));                       // stepped well
@@ -46,10 +49,10 @@ float body(vec3 p) {
     d = max(d, (r - 1.13 + p.z + 0.03) * 0.7071);                   // hard chamfer
     d = max(d, -max(abs(r - 1.0) - 0.092, -0.10 - p.z));            // ring channel
     float f = max(abs(r - 1.20) - 0.17, abs(p.z + 0.2) - 0.05);     // flange with six cut-outs
-    float a = cell(p.xy, 6.0);
+    float a = cellAt(w, 6.0);
     f = max(f, -max(abs(a) * r - 0.13 - (r - 1.3) * 0.6, 1.30 - r));
-    a = cell(rot(TAU / 144.0) * p.xy, 72.0);
-    float major = step(abs(fract(atan(p.x, p.y) / TAU * 12.0 + 0.5) - 0.5), 0.08);
+    a = cellAt(w + 0.5 / 72.0, 72.0);
+    float major = step(abs(fract(w * 12.0 + 0.5) - 0.5), 0.08);
     d = min(d, box(vec3(a * r, r - 1.225 + 0.015 * major, p.z + 0.15), vec3(0.006 + 0.004 * major, 0.03 + 0.02 * major, 0.012)));
     return min(d, f);
 }
@@ -129,7 +132,8 @@ float symbol(vec3 p) {
 vec2 un(vec2 a, float d, float id) { return d < a.x ? vec2(d, id) : a; }
 
 vec2 map(vec3 p) {
-    vec2 h = un(vec2(body(p), 1.0), ring(p), 2.0);
+    float w = atan(p.x, p.y) / TAU;
+    vec2 h = un(vec2(body(p, w), 1.0), ring(p, w), 2.0);
     float s = length(p + vec3(0, 0, 0.115)) - 0.87;
     if (s > 0.12) return un(h, s, 5.0);
     vec3 k = rings(p);
@@ -203,18 +207,48 @@ float fan(vec3 t, vec3 n, vec3 h, float k) {
     return pow(max(1.0 - th * th, 0.0), k) * pow(max(dot(n, h), 0.0), 6.0);
 }
 
-// Engine-turned braid on the flange: three waves woven around the dial.
-float guilloche(vec2 p) {
-    float r = length(p) - 1.315, a = atan(p.x, p.y) * 36.0, px = 3.0 / uRes.y, d = 1.0;
-    for (int i = 0; i < 3; i++) d = min(d, abs(r - 0.026 * sin(a + float(i) * TAU / 3.0)));
+const vec2 LAMP = vec2(-0.65, 0.76);   // where the key stands, seen from above
+
+// Engine-turned braid on the flange: three waves woven around the dial. x is the line, y how much its slope
+// faces the light, so the strands flash and fall dark by turns instead of looking printed.
+vec2 guilloche(vec2 p) {
+    float l = length(p), r = l - 1.315, a = atan(p.x, p.y) * 36.0, px = 3.0 / uRes.y, d = 1.0, slope = 0.0;
+    for (int i = 0; i < 3; i++) {
+        float f = a + float(i) * TAU / 3.0, e = abs(r - 0.026 * sin(f));
+        if (e < d) { d = e; slope = 0.72 * cos(f); }
+    }
+    vec2 n = normalize(p / l - slope * vec2(p.y, -p.x) / l);
     float lobe = smoothstep(0.150, 0.175, abs(cell(p, 6.0)) * 1.3);  // stops short of the cut-outs
-    return smoothstep(0.004 + px, 0.002, d) * step(abs(r), 0.036) * lobe;
+    return vec2(smoothstep(0.004 + px, 0.002, d) * step(abs(r), 0.036) * lobe, pow(abs(dot(n, LAMP)), 3.0));
 }
 
 // The gem lighting up sends one ring of light outwards. Its place follows the glow, its strength the flash.
 float wave(float r) {
+    if (uGem.w <= 0.0) return 0.0;
     float d = (r - 0.35 - 1.3 * uGem.z) / 0.085;
     return uGem.w * exp(-d * d);
+}
+
+// The pavilion star seen through the table. Each colour gets its own index, which splits the edges a little.
+float star3(vec2 p, vec3 rd, float eta) {
+    vec3 v = refract(rd, vec3(0.0, 0.0, 1.0), eta);
+    vec2 q = rot(uGem.y) * (p + v.xy / -v.z * 0.16);
+    float k = (floor(atan(q.x, q.y) / TAU * 12.0) + 0.5) * TAU / 12.0;
+    float outer = step(0.17, hex(q, 0.0));                               // a second row of facets, half a step round
+    k += outer * TAU / 24.0;
+    vec3 n = normalize(vec3(vec2(sin(k), cos(k)) * rot(uGem.y) * (0.42 - 0.14 * outer), 1.0));
+    float facet = pow(max(dot(reflect(rd, n), KEY), 0.0), 5.0) * smoothstep(0.34, 0.10, hex(q, 0.0));
+    float ray = smoothstep(0.004 + 3.0 / uRes.y, 0.0, abs(cell(rot(TAU / 24.0) * q, 12.0)) * length(q));
+    return 0.45 * facet + 0.12 * ray;
+}
+
+// Polished glass table: a crisp softbox at the top left on a faintly domed surface, so it slides as the view turns.
+float gloss(vec2 p, vec3 rd) {
+    vec3 r = reflect(rd, normalize(vec3(p * 1.1, 1.0)));
+    vec2 a = vec2(dot(r, vec3(0.927, 0.373, 0.0)), dot(r, vec3(0.232, -0.576, 0.784)));
+    float e = 0.012 + 6.0 / uRes.y;
+    float pane = smoothstep(0.34 + e, 0.34 - e, abs(a.x)) * smoothstep(0.17 + e, 0.17 - e, abs(a.y));
+    return pane * mix(0.35, 1.0, smoothstep(0.17, -0.17, a.y)) * step(0.0, r.z);
 }
 
 vec3 shade(vec3 p, vec3 rd, float id) {
@@ -237,18 +271,22 @@ vec3 shade(vec3 p, vec3 rd, float id) {
         float px = 3.0 / uRes.y, u = clamp((h - 0.335) / 0.127, 0.0, 1.0);
         float cut = u * 0.267 - abs(sin(cell(q.xy, 6.0))) * length(q.xy);      // star facets split the crown
         e = max(e, smoothstep(0.004 + px, 0.002, abs(cut) * 0.43) * step(0.335, h) * step(h, 0.462) * 0.45);
-        vec3 in3 = refract(rd, vec3(0.0, 0.0, 1.0), 0.62);                     // pavilion star seen through the table
-        vec2 deep = rot(uGem.y) * (p.xy + in3.xy / -in3.z * 0.16);
-        float k = (floor(atan(deep.x, deep.y) / TAU * 12.0) + 0.5) * TAU / 12.0;
-        vec3 fn = normalize(vec3(vec2(sin(k), cos(k)) * rot(uGem.y) * 0.42, 1.0));
-        float star = pow(max(dot(reflect(rd, fn), KEY), 0.0), 5.0) * top * smoothstep(0.34, 0.10, hex(deep, 0.0));
-        float ray = smoothstep(0.004 + px, 0.0, abs(cell(rot(TAU / 24.0) * deep, 12.0)) * length(deep)) * top;
-        float halo = exp(-abs(h - 0.335) * 26.0) * 0.16 + (1.0 - top) * 0.05;
-        float dg = dot(p.xy, vec2(-0.6, 0.8));
-        vec3 c = vec3(0.012, 0.012, 0.016) + env(r, 0.05) * (0.05 + 0.95 * fr) * mix(1.0, 0.45, top) + vec3(0.06) * nl * nl * (1.0 - top);
-        c += vec3(0.05) * top * smoothstep(0.08, 0.085, dg) * smoothstep(0.30, 0.10, dg);
-        c += vec3(0.022) * step(0.0, cut) * (1.0 - top) * nl;
-        vec3 inner = mix(vec3(0.10, 0.10, 0.12), uTone * 0.55, power) * (0.45 * star + 0.12 * ray);
+        vec3 star = vec3(0.0);
+        if (top > 0.5 && h < 0.335) star = vec3(star3(p.xy, rd, 0.590), star3(p.xy, rd, 0.620), star3(p.xy, rd, 0.650));
+        float halo = exp(-abs(h - 0.335) * 26.0) * 0.16 + (1.0 - top) * 0.02;
+        // every crown facet leans its own way, so they flash in turn
+        float lean = sign(cell(q.xy, 6.0)) * step(cut, 0.0) * (1.0 - top);
+        vec2 face = normalize(n.xy + 0.24 * lean * vec2(p.y, -p.x) / max(rad, 1e-3) + vec2(1e-4));
+        float hit = smoothstep(0.80, 0.97, dot(face, LAMP)) + 0.35 * smoothstep(0.90, 0.99, dot(face, vec2(0.94, -0.34)));
+        vec3 c = vec3(0.009, 0.009, 0.012) + env(r, 0.05) * (0.05 + 0.95 * fr) * mix(0.6, 0.45, top);
+        float inside = top * smoothstep(0.335, 0.322, h);
+        c += vec3(0.95, 0.98, 1.0) * 0.17 * gloss(p.xy, rd) * inside;
+        float pool = clamp(dot(p.xy, vec2(0.62, -0.78)) / 0.36, 0.0, 1.0) * inside;   // light gathered opposite the key
+        // like a dark cut stone: a few facets answer the light whole, their neighbours stay black
+        float lamp = max(dot(p.xy / max(rad, 1e-3), LAMP), 0.0);
+        c += (1.0 - top) * hit * (0.55 + 0.45 * u) * (vec3(0.30, 0.31, 0.33) + uTone * 0.20 * power);
+        c += vec3(1.0, 0.99, 0.97) * 0.55 * e * pow(lamp, 6.0);                 // cut edges glint towards the key
+        vec3 inner = mix(vec3(0.10, 0.10, 0.12), uTone * 0.55 + 0.05, power) * (star + 0.55 * pool * pool * pool);
         return c * mix(0.5, 1.0, ao) + inner + mix(vec3(0.12, 0.12, 0.145) * e, uTone * (e * 1.5 + halo) * boost, power);
     }
     float tick = step(1.18, rad) * step(-0.145, p.z), turned = fract(sin(dot(floor(p.xy * 150.0), vec2(12.99, 78.23))) * 43758.5);
@@ -256,6 +294,8 @@ vec3 shade(vec3 p, vec3 rd, float id) {
     float edge = smoothstep(0.35, 0.60, n.z) * smoothstep(0.93, 0.80, n.z); // chamfers catch a little more light
     vec3 f0 = mix(vec3(0.075, 0.077, 0.087), vec3(0.50, 0.51, 0.55), uLock.x);
     float rough = mix(0.62, 0.28, uLock.x);
+    float facing = max(dot(n.xy, LAMP) / max(length(n.xy), 0.05), 0.0), sweep = smoothstep(-1.25, 1.15, dot(p.xy, LAMP));
+    edge *= mix(0.25, 2.6, facing * facing);
     if (id < 1.5) { f0 = mix(vec3(0.034, 0.035, 0.041) * (0.88 + 0.24 * turned) + 0.045 * edge, vec3(0.80, 0.82, 0.86) * mix(0.16, 0.52, major), tick); rough = mix(mix(0.72, 0.5, edge), 0.3, tick); }
     else if (id < 2.5) { f0 = vec3(0.052, 0.053, 0.061) * (0.88 + 0.24 * turned) + 0.06 * edge; rough = mix(0.66, 0.48, edge); }
     float sh = shadow(p + n * 0.01);
@@ -264,11 +304,13 @@ vec3 shade(vec3 p, vec3 rd, float id) {
     float brushed = (0.88 + 0.24 * turned) * (1.0 - tick) * (id > 4.5 ? 1.0 - uLock.x : 1.0);
     c += f0 * brushed * (vec3(1.0, 0.98, 0.95) * 1.7 * fan(t, n, normalize(KEY - rd), 14.0) * mix(0.15, 1.0, sh)
                        + vec3(0.62, 0.70, 0.90) * 0.6 * fan(t, n, normalize(vec3(0.80, 0.30, 0.52) - rd), 24.0));
-    float braid = id < 1.5 && rad > 1.27 && n.z > 0.8 ? guilloche(p.xy) : 0.0;
-    c = c * (1.0 + 1.6 * braid) + vec3(0.010) * braid;
+    c *= mix(mix(0.22, 1.35, sweep * sweep), 1.0, max(tick * 0.6, id > 4.5 ? uLock.x : 0.0));
+    vec2 braid = vec2(0.0);
+    if (id < 1.5 && rad > 1.27 && n.z > 0.8) braid = guilloche(p.xy);
+    c = c * (1.0 + braid.x * (4.5 * braid.y - 0.5)) + vec3(0.022) * braid.x * braid.y;
     c = c * ao + spill(p, n) * mix(0.25, 0.6, tick);
     c = mix(c, uTone * (0.25 + 0.9 * nl), tick * uGlyph.w * 0.75);        // the scale joins the alert
-    c += uTone * (0.22 * litAt(p.xy) * braid + 0.9 * wave(rad) * (0.25 + 0.75 * max(n.z, 0.0)));
+    c += uTone * (0.26 * litAt(p.xy) * braid.x * (0.35 + 0.9 * braid.y) + 0.9 * wave(rad) * (0.25 + 0.75 * max(n.z, 0.0)));
     if (id > 1.5 && id < 2.5) {
         float l = clamp(uLit[int(dial(p.xy)) % 12], 0.0, 1.3), a = cell(p.xy, 12.0) + (rad - 1.0) * 0.55;
         float slit = smoothstep(0.024, 0.018, abs(rad - 1.0)) * smoothstep(0.194, 0.186, abs(a)) * step(0.5, n.z);
