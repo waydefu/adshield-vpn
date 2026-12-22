@@ -26,6 +26,9 @@ import android.widget.FrameLayout;
 class Core3dView extends FrameLayout implements TextureView.SurfaceTextureListener {
 
     private static final int EGL_OPENGL_ES3_BIT = 0x40;
+    /** Uniform names in core3d.frag; draw() sets them by this order. */
+    private static final String[] UNIFORMS =
+            {"uRes", "uAA", "uLit", "uRise", "uGem", "uGlyph", "uTone", "uCam", "uGimbal", "uLock"};
     private static final String HEAD = "#version 300 es\nprecision highp float;\nprecision highp int;\n";
     private static final String VERTEX =
             "void main(){gl_Position=vec4(vec2(gl_VertexID==1?3:-1,gl_VertexID==2?3:-1),0,1);}";
@@ -172,7 +175,7 @@ class Core3dView extends FrameLayout implements TextureView.SurfaceTextureListen
         private final Handler queue = gl;
         private final int width, height;
         private final Core3dMotion motion = new Core3dMotion();
-        private final int[] at = new int[8];
+        private final int[] at = new int[UNIFORMS.length];
         private EGLDisplay display = EGL14.EGL_NO_DISPLAY;
         private EGLContext context = EGL14.EGL_NO_CONTEXT;
         private EGLSurface window = EGL14.EGL_NO_SURFACE;
@@ -278,8 +281,7 @@ class Core3dView extends FrameLayout implements TextureView.SurfaceTextureListen
             check(ok[0] != 0, "link: " + GLES30.glGetProgramInfoLog(program));
             GLES30.glUseProgram(program);
             GLES30.glViewport(0, 0, width, height);
-            String[] names = {"uRes", "uAA", "uLit", "uRise", "uGem", "uGlyph", "uTone", "uCam", "uGimbal", "uLock"};
-            for (int i = 0; i < names.length; i++) at[i] = GLES30.glGetUniformLocation(program, names[i]);
+            for (int i = 0; i < at.length; i++) at[i] = GLES30.glGetUniformLocation(program, UNIFORMS[i]);
         }
 
         private int compile(int type, String source) {
