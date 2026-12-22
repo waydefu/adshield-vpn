@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Review app for the 3D core (#26). Separate package: installing it does not touch com.waydefu.adshield. No permissions. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.waydefu.adshield.core3d"
+    android:versionCode="1"
+    android:versionName="0.1-proto">
+    <application android:label="AdShield 3D 核心原型" android:allowBackup="false"
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+        <activity android:name="com.waydefu.adshield.Core3dProtoActivity" android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|uiMode|density">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
