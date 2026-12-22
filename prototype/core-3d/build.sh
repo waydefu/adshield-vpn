@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Tests the 3D core and builds its review APK (#26). Separate package from AdShield; the APK is signed with
-# a throwaway key. Reuses UiPalette and CoreStaticView from the app sources.
+# a throwaway key. The core, its shader and its motion test are the app's own files.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-APP="$HERE/../../src/com/waydefu/adshield"
+ROOT="$HERE/../.."
+APP="$ROOT/src/com/waydefu/adshield"
 OUT="$HERE/build"
 SDK="${ANDROID_HOME:?set ANDROID_HOME}"
 JAR="$(ls -1 "$SDK"/platforms/android-*/android.jar | sort -V | tail -n 1)"
@@ -16,13 +17,12 @@ mkdir -p "$OUT"
 find "$OUT" -mindepth 1 -delete
 mkdir -p "$OUT/classes" "$OUT/tests" "$OUT/assets"
 
-# the shipped shader: comments and indentation removed
-sed -E 's://.*$::; s/^[[:space:]]+//; s/[[:space:]]+$//; /^$/d' "$HERE/shader/core3d.frag" > "$OUT/assets/core3d.frag"
+sed -E -f "$ROOT/shader/minify.sed" "$ROOT/shader/core3d.frag" > "$OUT/assets/core3d.frag"
 
 javac -source 11 -target 11 -Xlint:-options -classpath "$JAR" -d "$OUT/classes" \
-    "$HERE"/src/com/waydefu/adshield/*.java "$HERE"/app/com/waydefu/adshield/*.java \
+    "$HERE"/app/com/waydefu/adshield/*.java "$APP/Core3dView.java" "$APP/Core3dMotion.java" \
     "$APP/UiPalette.java" "$APP/CoreStaticView.java"
-javac -source 11 -target 11 -Xlint:-options -classpath "$OUT/classes" -d "$OUT/tests" "$HERE/test/Core3dMotionTest.java"
+javac -source 11 -target 11 -Xlint:-options -classpath "$OUT/classes" -d "$OUT/tests" "$ROOT/test/Core3dMotionTest.java"
 java -cp "$OUT/tests:$OUT/classes" com.waydefu.adshield.Core3dMotionTest
 java -cp "$OUT/tests:$OUT/classes" com.waydefu.adshield.Core3dMotionTest dump | node "$HERE/test/parity.mjs"
 

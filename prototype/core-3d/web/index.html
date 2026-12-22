@@ -33,7 +33,7 @@ const S = {
   ERROR: ['錯誤', '無法開啟防護', '缺口打開，頂端兩側亮紅燈', '#fb7185'],
 };
 let state = 'OFF', timer, player;
-const frag = document.documentElement.dataset.shader || '../shader/core3d.frag';
+const frag = document.documentElement.dataset.shader || '../../../shader/core3d.frag';
 $('states').innerHTML = Object.entries(S).map(([k, v]) => `<button data-s="${k}">${v[0]}</button>`).join('') + '<button id="tour">連續播放</button>';
 function go(s) {
   state = s;

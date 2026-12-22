@@ -15,9 +15,9 @@ DEVICE_GATES = (
     "androidMatrix", "appMatrix", "networkAndLifecycle", "dohVsDot",
 )
 ANDROID = "{http://schemas.android.com/apk/res/android}"
-# W5.7 (#25): signed APK ideal and hard limit, in exact bytes.
+# Signed APK ideal and hard limit, in exact bytes. W5.7 (#25) set 153,600; the owner raised it on 2026-12-22 for the 3D core (#26).
 APK_IDEAL_BYTES = 120_000
-APK_HARD_LIMIT_BYTES = 153_600
+APK_HARD_LIMIT_BYTES = 160_000
 # W5.8 (#26, 3D core) is deferred out of v2.0.0 by owner decision recorded on #10 (2026-12-12).
 # It stays open and is not a GA prerequisite. v2.0.0 ships the static home core.
 ENGINEERING_ISSUES = (18, 23, 25)
@@ -50,7 +50,7 @@ def payload_digest(apk):
 
 
 def check_apk_size(size):
-    """Fails above the 153,600-byte hard limit; returns a note when over the 120,000-byte ideal."""
+    """Fails above the 160,000-byte hard limit; returns a note when over the 120,000-byte ideal."""
     require(type(size) is int and 0 < size <= APK_HARD_LIMIT_BYTES,
             f"signed APK {size} bytes exceeds the {APK_HARD_LIMIT_BYTES:,}-byte hard limit")
     if size > APK_IDEAL_BYTES:

@@ -142,10 +142,12 @@ echo "  ZIPALIGN    = $ZIPALIGN"
 echo "  APKSIGNER   = $APKSIGNER"
 
 rm -rf "$BUILD_DIR"
-mkdir -p "$BUILD_DIR/res_compiled" "$BUILD_DIR/gen" "$BUILD_DIR/classes" "$BUILD_DIR/dex" "$BUILD_DIR/test_classes"
+mkdir -p "$BUILD_DIR/res_compiled" "$BUILD_DIR/gen" "$BUILD_DIR/classes" "$BUILD_DIR/dex" "$BUILD_DIR/test_classes" "$BUILD_DIR/assets"
 
 echo "[1/7] Compiling Android resources with aapt2..."
 "$AAPT2" compile --dir "$ROOT_DIR/res" -o "$BUILD_DIR/res_compiled/resources.zip"
+
+sed -E -f "$ROOT_DIR/shader/minify.sed" "$ROOT_DIR/shader/core3d.frag" > "$BUILD_DIR/assets/core3d.frag"
 
 echo "[2/7] Linking resources and generating R.java..."
 "$AAPT2" link \
@@ -153,6 +155,7 @@ echo "[2/7] Linking resources and generating R.java..."
     -I "$ANDROID_JAR" \
     --manifest "$ROOT_DIR/AndroidManifest.xml" \
     --java "$BUILD_DIR/gen" \
+    -A "$BUILD_DIR/assets" \
     --min-sdk-version 26 \
     --target-sdk-version 34 \
     "$BUILD_DIR/res_compiled/resources.zip"
@@ -175,7 +178,8 @@ javac -source 11 -target 11 \
     "$ROOT_DIR/test/StatsStoreTest.java" \
     "$ROOT_DIR/test/StatsChartTest.java" \
     "$ROOT_DIR/test/UiPaletteTest.java" \
-"$ROOT_DIR/test/AppCopyTest.java" \
+    "$ROOT_DIR/test/AppCopyTest.java" \
+    "$ROOT_DIR/test/Core3dMotionTest.java" \
     "$ROOT_DIR/test/LegacyPreferencesTest.java" \
     "$ROOT_DIR/test/UserListsTest.java" \
     "$ROOT_DIR/test/PrivacyUpstreamW5Test.java" \
@@ -191,6 +195,7 @@ java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes:$ANDROID_JAR" StatsStoreTes
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" com.waydefu.adshield.StatsChartTest
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" com.waydefu.adshield.UiPaletteTest
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" com.waydefu.adshield.AppCopyTest
+java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" com.waydefu.adshield.Core3dMotionTest
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes:$ANDROID_JAR" com.waydefu.adshield.LegacyPreferencesTest
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes:$ANDROID_JAR" com.waydefu.adshield.UserListsTest
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" PrivacyUpstreamW5Test "$ROOT_DIR/res/raw/blocklist.txt"

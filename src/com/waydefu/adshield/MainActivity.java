@@ -89,7 +89,10 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
     private LinearLayout statsSection;
     private LinearLayout settingsSection;
 
-    private CoreStaticView core;
+    private Core3dView core;
+    /** Until then an unanswered start shows as "starting"; afterwards the core falls back to the real state. */
+    private long startDeadlineMs;
+    private static final long START_TIMEOUT_MS = 5000;
     private TextView heroHeadline;
     private TextView heroSubline;
     private TextView pauseActionBtn;
@@ -253,8 +256,16 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         if (prepareIntent != null) {
             startActivityForResult(prepareIntent, REQ_VPN);
         } else {
-            AdShieldVpnService.startService(this);
+            startVpnService();
         }
+    }
+
+    private void startVpnService() {
+        VpnStateStore.getInstance().clearLastError(); // an old error must not hide this attempt
+        startDeadlineMs = SystemClock.uptimeMillis() + START_TIMEOUT_MS;
+        AdShieldVpnService.startService(this);
+        refreshUi();
+        core.postDelayed(this::refreshUi, START_TIMEOUT_MS + 50);
     }
 
     @Override
@@ -262,7 +273,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_VPN) {
             if (resultCode == RESULT_OK) {
-                AdShieldVpnService.startService(this);
+                startVpnService();
             } else {
                 Toast.makeText(this, "需要允許 VPN 權限才能攔截廣告\n" + AppCopy.TOAST_VPN_DENIED, Toast.LENGTH_LONG).show();
             }
@@ -352,10 +363,9 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         hero.setPadding(0, dp(4), 0, dp(12));
         homeSection.addView(hero, lpMatchWrap(0, 0, 0, dp(10)));
 
-        core = new CoreStaticView(this);
+        core = new Core3dView(this);
         core.setOnClickListener(v -> toggleVpn());
-        LinearLayout.LayoutParams coreLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams coreLp = new LinearLayout.LayoutParams(dp(180), dp(180));
         coreLp.gravity = Gravity.CENTER_HORIZONTAL;
         hero.addView(core, coreLp);
 
@@ -912,14 +922,18 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         settingsSection.setVisibility(activeTab == ActiveTab.SETTINGS ? View.VISIBLE : View.GONE);
 
         // Status Pill + core visual state
+        if (running) startDeadlineMs = 0;
         if (!running) {
             statusPill.setText("● 已關閉");
             statusPill.setTextColor(UiPalette.TEXT_SECONDARY);
             statusPill.setBackground(roundRect(UiPalette.SURFACE_2, UiPalette.HAIRLINE, dp(20), dp(1)));
             boolean hasErr = lastErr != null && !lastErr.isEmpty();
-            core.setState(hasErr ? CoreStaticView.State.ERROR : CoreStaticView.State.OFF);
+            if (hasErr) startDeadlineMs = 0;
+            boolean starting = SystemClock.uptimeMillis() < startDeadlineMs;
+            core.setState(hasErr ? Core3dMotion.State.ERROR
+                    : starting ? Core3dMotion.State.STARTING : Core3dMotion.State.OFF);
 
-            heroHeadline.setText("點擊開啟 DNS 防護");
+            heroHeadline.setText(starting ? "正在開啟 DNS 防護" : "點擊開啟 DNS 防護");
             if (hasErr) {
                 heroSubline.setText("⚠ " + lastErr);
             } else if (scopeMode == BlocklistEngine.ScopeMode.ONLY) {
@@ -935,7 +949,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             statusPill.setText("● 暫停放行");
             statusPill.setTextColor(UiPalette.PAUSED);
             statusPill.setBackground(roundRect(UiPalette.PAUSED_BG, UiPalette.PAUSED, dp(20), dp(1)));
-            core.setState(CoreStaticView.State.PAUSED);
+            core.setState(Core3dMotion.State.PAUSED);
 
             heroHeadline.setText("已暫停過濾（剩餘 " + rem + " 秒）");
             heroSubline.setText("DNS 查詢暫時放行，時間到後自動恢復");
@@ -947,7 +961,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             statusPill.setText("● 保護中");
             statusPill.setTextColor(UiPalette.PROTECTED);
             statusPill.setBackground(roundRect(UiPalette.PROTECTED_BG, UiPalette.PROTECTED, dp(20), dp(1)));
-            core.setState(CoreStaticView.State.ACTIVE);
+            core.setState(Core3dMotion.State.ACTIVE);
 
             if (scopeMode == BlocklistEngine.ScopeMode.ONLY) {
                 heroHeadline.setText("單一 App DNS 過濾中");

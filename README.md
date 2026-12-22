@@ -95,10 +95,11 @@ export ANDROID_HOME=/path/to/android-sdk
 │   ├── VpnStateStore.java                  # 執行狀態、計數與即時查詢紀錄
 │   ├── StatsHistoryStore.java              # 有界本機歷史與排名摘要
 │   ├── MainActivity.java                   # 核心／分析／設定三分頁主介面
-│   ├── CoreStaticView.java                 # 首頁靜態光影核心（Canvas）
+│   ├── Core3dView.java、Core3dMotion.java  # 首頁 3D 核心（OpenGL ES 3.0）與動作模型
+│   ├── CoreStaticView.java                 # 3D 無法使用時的靜態核心（Canvas）
 │   ├── DonutChartView.java、TrendBarChartView.java  # 原生 Canvas 圖表
 │   └── UiPalette.java、UiType.java         # 色彩 token 與字型層級
-└── test/                                   # 12 組 JVM 測試、規則匹配基準與發行檢查
+└── test/                                   # 15 組 JVM 測試、規則匹配基準與發行檢查
 ```
 
 ---

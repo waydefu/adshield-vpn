@@ -3,7 +3,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const root = path.resolve(import.meta.dirname, '..');
+const root = path.resolve(import.meta.dirname, '../../..');
 const [out, job = 'states', size = '540'] = process.argv.slice(2);
 fs.mkdirSync(out, { recursive: true });
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
@@ -16,7 +16,7 @@ await page.route('http://core.test/**', (r) => {
 });
 await page.goto('http://core.test/blank');
 await page.evaluate(async (n) => {
-  const { Player } = await import('/web/player.js');
+  const { Player } = await import('/prototype/core-3d/web/player.js');
   const c = document.querySelector('canvas');
   c.width = c.height = n; c.style.display = 'block';
   window.player = new Player(c, await (await fetch('/shader/core3d.frag')).text());
@@ -24,7 +24,7 @@ await page.evaluate(async (n) => {
 // script: [[seconds, state], ...]; draws the pose at time `at`
 async function shot(name, script, at) {
   await page.evaluate(async ([s, a]) => {
-    const { Motion } = await import('/web/motion.js');
+    const { Motion } = await import('/prototype/core-3d/web/motion.js');
     const m = player.motion = new Motion();
     let more = false, i = 0;
     for (let f = 0; f <= Math.round(a * 120); f++) {

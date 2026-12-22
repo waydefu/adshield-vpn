@@ -6,7 +6,10 @@ on:
     branches: ["main"]
     paths:
       - "prototype/core-3d/**"
+      - "shader/**"
+      - "src/com/waydefu/adshield/Core3d*.java"
       - "src/com/waydefu/adshield/CoreStaticView.java"
+      - "test/Core3dMotionTest.java"
       - "src/com/waydefu/adshield/UiPalette.java"
       - ".github/workflows/core-3d.yml"
   workflow_dispatch:

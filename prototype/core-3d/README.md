@@ -2,7 +2,7 @@
 
 把現有首頁的靜態核心 `CoreStaticView` 做成真的立體，走精密儀器風：暗色霧面金屬（細噴砂顆粒、柔和反光）、硬切邊，光只從細縫、稜線與刻度透出。包含刻度盤、十二段斜切圓環、六角黑曜石、盾牌／電源／暫停符號，以及凹槽裡三層像渾儀的套環。左上固定光源，顏色沿用 `UiPalette`。取代七層的 OBSIDIAN CORE IV 原型（草稿 PR #28，保留為歷史素材，沒有沿用其程式碼或畫面）。
 
-**狀態：等待擁有者看過畫面。** 不屬於 v2.0.0，沒有接到 AdShield 主程式，也不會打包進 AdShield APK。
+**狀態：外觀已由擁有者定稿（2026-12-22），並接上 AdShield 首頁（PR #50，尚未合併）。** 核心、著色器與動作測試是主程式的檔案；這個資料夾只剩試裝 App、瀏覽器版與比對工具。
 
 由左到右：關閉、啟動中、保護中、暫停、錯誤（F8 Ultra 實機截圖）。
 
@@ -26,9 +26,10 @@
 
 ## 結構
 
-- `shader/core3d.frag`：唯一的著色器。SDF 光線步進，一次畫完，沒有貼圖、FBO 或後製。輸出帶透明度，能疊在 App 背景上。移動時每像素 1 個取樣，靜止的最後一幀 4 個。
-- `src/.../Core3dMotion.java`：純 Java 彈簧模型。切換狀態只改目標值，所以任何時刻打斷都連續，停下後不再變動。
-- `src/.../Core3dView.java`：`TextureView` 加專用 GL 執行緒。穩定後不排任何一幀；離開畫面就銷毀 GL context。
+- `../../shader/core3d.frag`：唯一的著色器。SDF 光線步進，一次畫完，沒有貼圖、FBO 或後製。輸出帶透明度，能疊在 App 背景上。移動時每像素 1 個取樣，靜止的最後一幀 4 個。
+- `../../shader/minify.sed`：打包前移除註解、縮排與多餘空白。
+- `../../src/com/waydefu/adshield/Core3dMotion.java`：純 Java 彈簧模型。切換狀態只改目標值，所以任何時刻打斷都連續，停下後不再變動。
+- `../../src/com/waydefu/adshield/Core3dView.java`：`TextureView` 加專用 GL 執行緒。系統太快確認時，畫面至少停在「啟動中」0.7 秒才轉綠；文字不延後。穩定後不排任何一幀；離開畫面就銷毀 GL context。
 - `app/`：獨立試裝 App（`com.waydefu.adshield.core3d`，無權限），顯示幀間隔統計，可對照靜態版。
 - `web/`：同一份著色器的瀏覽器版。`motion.js` 由 `test/parity.mjs` 與 Java 版逐幀比對。
 
@@ -41,15 +42,15 @@ ANDROID_HOME=/path/to/sdk prototype/core-3d/build.sh           # 測試 + 試裝
 node prototype/core-3d/tools/capture.mjs <輸出資料夾> states     # 截圖（start|stop|pause|error 輸出連續畫面）
 ```
 
-瀏覽器版：在 `prototype/core-3d` 啟動任一靜態伺服器後開 `web/index.html`。
+瀏覽器版：在倉庫根目錄啟動任一靜態伺服器後開 `prototype/core-3d/web/index.html`。
 
 ## 量測
 
 | 項目 | 結果 |
 | :--- | :--- |
-| 併入 AdShield 的簽章 APK 增量（同機、同工具鏈、測試金鑰） | **+12,353 B**（132,424 → 144,777 B，簽章會補齊到 4 KB，補齊前為 +11,569 B；`main` `19e5435`；金屬質感調整前；尚未接上首頁） |
-| 著色器去註解後 | 10,319 B，壓縮約 3.8 KB |
-| 目標／硬上限 | 增量 ≤12 KB（內部目標，**目前略為超出**，整合時要再縮）／APK 153,600 B |
+| 併入 AdShield 的簽章 APK 增量（同機、同工具鏈、測試金鑰） | **+12,352 B**（144,712 → 157,064 B；簽章會補齊到 4 KB，補齊前為 +13,308 B；相對 `2.0.0-rc12`，已接上首頁；RSA 4096 測試金鑰，同法重建 rc12 得到與發布檔相同的 144,712 B） |
+| 著色器打包後 | 12,280 B，壓縮 4,950 B |
+| APK 硬上限 | 160,000 B（原為 153,600 B，超出 3,464 B，擁有者 2026-12-22 同意放寬） |
 | 繪製負擔（Chromium 軟體繪圖、540×540，只看相對差異） | 靜止 89 ms、翻轉 93 ms；上一版圓潤造型 73 ms |
 
 ## 未驗證（NOT VERIFIED）

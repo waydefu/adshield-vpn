@@ -12,9 +12,6 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
 import java.util.Arrays;
 import java.util.Locale;
 
@@ -50,7 +47,7 @@ public final class Core3dProtoActivity extends Activity {
 
         FrameLayout stage = new FrameLayout(this);
         root.addView(stage, new LinearLayout.LayoutParams(-1, 0, 1f));
-        core = new Core3dView(this, shader()) {
+        core = new Core3dView(this) {
             @Override
             void onFrame(long now, long cpu, boolean moving) { record(now, cpu, moving); }
 
@@ -116,17 +113,6 @@ public final class Core3dProtoActivity extends Activity {
                 s[n / 2], s[(int) (n * 0.95f)], s[(int) (n * 0.99f)], n, cpu / 1e6f, frames,
                 moving ? "動畫中" : "已停止渲染");
         runOnUiThread(() -> stats.setText(text));
-    }
-
-    private String shader() {
-        try (InputStream in = getAssets().open("core3d.frag")) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buffer = new byte[8192];
-            for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
-            return out.toString("UTF-8");
-        } catch (IOException e) {
-            return ""; // compiles to nothing, which exercises the fallback
-        }
     }
 
     private LinearLayout row(LinearLayout root) {

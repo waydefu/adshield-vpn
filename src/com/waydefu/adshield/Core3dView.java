@@ -11,10 +11,14 @@ import android.opengl.EGLSurface;
 import android.opengl.GLES30;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.SystemClock;
 import android.view.Choreographer;
 import android.view.Gravity;
 import android.view.TextureView;
 import android.widget.FrameLayout;
+
+import java.io.InputStream;
+import java.util.Scanner;
 
 /**
  * 3D home core. A TextureView (it scrolls, clips and blends with the page) over the static core, which
@@ -22,6 +26,9 @@ import android.widget.FrameLayout;
  *
  * GL objects and the motion live on one thread, and frames are scheduled only from it, so a state change
  * can never race the stop of rendering. At rest nothing is scheduled; hidden, the GL context is gone.
+ *
+ * The system often confirms a start within a few frames. The picture then waits until STARTING has been on
+ * screen for CEREMONY_MS, so green can come late but never before the confirmation. Text is not delayed.
  */
 class Core3dView extends FrameLayout implements TextureView.SurfaceTextureListener {
 
@@ -29,6 +36,7 @@ class Core3dView extends FrameLayout implements TextureView.SurfaceTextureListen
     /** Uniform names in core3d.frag; draw() sets them by this order. */
     private static final String[] UNIFORMS =
             {"uRes", "uAA", "uLit", "uRise", "uGem", "uGlyph", "uTone", "uCam", "uGimbal", "uLock"};
+    private static final long CEREMONY_MS = 700;
     private static final String HEAD = "#version 300 es\nprecision highp float;\nprecision highp int;\n";
     private static final String VERTEX =
             "void main(){gl_Position=vec4(vec2(gl_VertexID==1?3:-1,gl_VertexID==2?3:-1),0,1);}";
@@ -43,10 +51,12 @@ class Core3dView extends FrameLayout implements TextureView.SurfaceTextureListen
     private SurfaceTexture surface;
     private boolean shown, failed;
     private int retries;
+    private long startedAt;
+    private final Runnable confirm = () -> apply(Core3dMotion.State.ACTIVE);
 
-    Core3dView(Context context, String fragmentShader) {
+    Core3dView(Context context) {
         super(context);
-        fragment = fragmentShader;
+        fragment = shader(context);
         fallback = new CoreStaticView(context);
         fallback.setClickable(false);
         fallback.setFocusable(false);
@@ -63,8 +73,28 @@ class Core3dView extends FrameLayout implements TextureView.SurfaceTextureListen
         setContentDescription(fallback.getContentDescription());
     }
 
+    /** An unreadable shader compiles to nothing, which leaves the static core in place. */
+    private static String shader(Context context) {
+        try (InputStream in = context.getAssets().open("core3d.frag"); Scanner all = new Scanner(in, "UTF-8")) {
+            return all.useDelimiter("\\A").next();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
     final void setState(Core3dMotion.State s) {
+        removeCallbacks(confirm);
         if (s == null || s == state) return;
+        if (s == Core3dMotion.State.STARTING) startedAt = SystemClock.uptimeMillis();
+        long left = startedAt + CEREMONY_MS - SystemClock.uptimeMillis();
+        if (s == Core3dMotion.State.ACTIVE && state == Core3dMotion.State.STARTING && renderer != null && left > 0) {
+            postDelayed(confirm, left);
+            return;
+        }
+        apply(s);
+    }
+
+    private void apply(Core3dMotion.State s) {
         state = s;
         // the static core has no "starting" picture: it stays off until the system confirms
         fallback.setState(s == Core3dMotion.State.ACTIVE ? CoreStaticView.State.ACTIVE

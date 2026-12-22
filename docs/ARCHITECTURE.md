@@ -41,7 +41,7 @@ AdShield is an ultra-lightweight, low-battery, rootless Android local DNS ad & p
 
 | Metric | Target | Definition |
 | :--- | :--- | :--- |
-| Signed APK size | Ideal `<= 120,000 bytes`; hard limit `<= 153,600 bytes` (150 KiB) since W5.7 ([#25](https://github.com/waydefu/adshield-vpn/issues/25)) | Aligned, v2/v3 signed release APK (`stat -c%s`). CI and release fail above the hard limit; above the ideal they report the excess, which needs a stated reason. W0–W5.6 used `<= 100 KiB` (`102,400 bytes`). |
+| Signed APK size | Ideal `<= 120,000 bytes`; hard limit `<= 160,000 bytes` since the 3D home core (owner decision, 2026-12-22, [#26](https://github.com/waydefu/adshield-vpn/issues/26)) | Aligned, v2/v3 signed release APK (`stat -c%s`). CI and release fail above the hard limit; above the ideal they report the excess, which needs a stated reason. W5.7 to `2.0.0-rc12` used `<= 153,600 bytes`; W0–W5.6 used `<= 100 KiB` (`102,400 bytes`). |
 | Memory (PSS) | `<= 25 MB` | `dumpsys meminfo com.waydefu.adshield` TOTAL PSS |
 | Idle avg CPU | `<= 0.1%` | `/proc/<pid>/stat` CPU delta over idle window (see [BENCHMARKS.md](BENCHMARKS.md)) |
 | Rule match P99 | `<= 1.0 ms` | 100,000 mixed lookups (`RuleMatchBenchmark`) |
