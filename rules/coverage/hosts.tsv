@@ -1,0 +1,1110 @@
+# Frozen host test set for issue #38. Format and method: rules/coverage/README.md
+# set	expect	host	flow	seen_on	date	reason
+dev	block	sync.programmaticx.ai	news	www.nownews.com	2026-12-22	ad delivery or bidding
+dev	block	ortb.vdo.ai	news	www.nownews.com	2026-12-22	cross-site ID sync
+dev	block	3-q.cc	news	udn.com	2026-12-22	tracking or ad measurement
+dev	block	api.popin.cc	news	www.nownews.com +1	2026-12-22	ad network (popIn)
+dev	block	imageaws.popin.cc	news	www.setn.com	2026-12-22	ad network (popIn)
+dev	block	inrecsys.popin.cc	news	www.nownews.com +1	2026-12-22	ad network (popIn)
+dev	block	log.popin.cc	news	www.nownews.com +1	2026-12-22	ad network (popIn)
+dev	block	r.popin.cc	news	www.nownews.com +1	2026-12-22	ad network (popIn)
+dev	block	trace.popin.cc	news	www.nownews.com	2026-12-22	ad network (popIn)
+dev	block	tw.popin.cc	news	www.nownews.com +1	2026-12-22	ad network (popIn)
+dev	block	cdn.delivrfy.cloud	news	udn.com +3	2026-12-22	cross-site tracker (Delivrfy)
+dev	block	ad.tagtoo.co	news	www.nownews.com	2026-12-22	cross-site tracker (Tagtoo)
+dev	block	ecs.tagtoo.co	news	www.nownews.com	2026-12-22	cross-site tracker (Tagtoo)
+dev	block	uec.tagtoo.co	news	www.nownews.com	2026-12-22	cross-site tracker (Tagtoo)
+dev	block	ssc-cms.33across.com	news	tw.news.yahoo.com +1	2026-12-22	ad network (33Across)
+dev	block	ad.360yield.com	news	tw.news.yahoo.com +3	2026-12-22	ad network (Improve Digital)
+dev	block	dsp.360yield.com	news	tw.news.yahoo.com +2	2026-12-22	ad network (Improve Digital)
+dev	block	eb2.3lift.com	news	news.tvbs.com.tw +5	2026-12-22	ad network (TripleLift)
+dev	block	tlx.3lift.com	news	tw.news.yahoo.com	2026-12-22	ad network (TripleLift)
+dev	block	id.a-mx.com	news	news.tvbs.com.tw +3	2026-12-22	ad network (AdaptMX)
+dev	block	ums.acuityplatform.com	news	tw.news.yahoo.com	2026-12-22	ad delivery or bidding
+dev	block	rt.ad-score.com	news	www.ltn.com.tw +1	2026-12-22	cross-site tracker (AdScore)
+dev	block	rtb.adentifi.com	news	tw.news.yahoo.com	2026-12-22	cross-site ID sync
+dev	block	cm.adgrx.com	news	tw.news.yahoo.com	2026-12-22	ad delivery or bidding
+dev	block	dsp.adkernel.com	news	tw.news.yahoo.com	2026-12-22	cross-site ID sync
+dev	block	sync.adkernel.com	news	www.nownews.com	2026-12-22	cross-site ID sync
+dev	block	cs.admanmedia.com	news	tw.news.yahoo.com +2	2026-12-22	ad network (Adman Media)
+dev	block	acdn.adnxs.com	news	tw.news.yahoo.com	2026-12-22	ad network (Xandr / AppNexus)
+dev	block	ib.adnxs.com	news	news.tvbs.com.tw +7	2026-12-22	ad network (Xandr / AppNexus)
+dev	block	secure.adnxs.com	news	tw.news.yahoo.com +2	2026-12-22	ad network (Xandr / AppNexus)
+dev	block	sync.adotmob.com	news	www.nownews.com +1	2026-12-22	ad delivery or bidding
+dev	block	cdn.adpushup.com	news	www.chinatimes.com +2	2026-12-22	ad network (AdPushup)
+dev	block	e3.adpushup.com	news	www.ltn.com.tw +1	2026-12-22	ad network (AdPushup)
+dev	block	keymap.adpushup.com	news	www.ltn.com.tw	2026-12-22	ad delivery or bidding
+dev	block	d.adroll.com	news	news.tvbs.com.tw	2026-12-22	ad network (AdRoll)
+dev	block	rtb.adstanding.com	news	tw.news.yahoo.com	2026-12-22	ad delivery or bidding
+dev	block	pixel.advertising.com	news	news.tvbs.com.tw +1	2026-12-22	ad network (Yahoo Ads)
+dev	block	auto-cdn.advividnetwork.com	news	www.chinatimes.com +3	2026-12-22	cross-site tracker (LikR)
+dev	block	auto-satellite.advividnetwork.com	news	www.chinatimes.com +4	2026-12-22	cross-site tracker (LikR)
+dev	block	rhea-cache.advividnetwork.com	news	www.chinatimes.com +4	2026-12-22	cross-site tracker (LikR)
+dev	block	aa.agkn.com	news	news.tvbs.com.tw +3	2026-12-22	cross-site tracker (Neustar)
+dev	block	d.agkn.com	news	news.tvbs.com.tw +1	2026-12-22	cross-site tracker (Neustar)
+dev	block	fid.agkn.com	news	www.nownews.com	2026-12-22	cross-site tracker (Neustar)
+dev	block	aax-eu.amazon-adsystem.com	news	tw.news.yahoo.com +2	2026-12-22	ad network (Amazon Ads)
+dev	block	config.aps.amazon-adsystem.com	news	www.ltn.com.tw	2026-12-22	ad network (Amazon Ads)
+dev	block	c.amazon-adsystem.com	news	www.ltn.com.tw	2026-12-22	ad network (Amazon Ads)
+dev	block	s.amazon-adsystem.com	news	tw.news.yahoo.com +3	2026-12-22	ad network (Amazon Ads)
+dev	block	amgs5.com	news	udn.com +1	2026-12-22	ad network (ChinaTimes Ads)
+dev	block	a.amxrtb.com	news	tw.news.yahoo.com +1	2026-12-22	ad network (AdaptMX)
+dev	block	player.aniview.com	news	www.nownews.com	2026-12-22	cross-site ID sync
+dev	block	sync.aniview.com	news	news.tvbs.com.tw +3	2026-12-22	ad network (Aniview)
+dev	block	anymind360.com	news	www.nownews.com	2026-12-22	ad delivery or bidding
+dev	block	cm.anyrtb.com	news	www.nownews.com	2026-12-22	cross-site ID sync
+dev	block	hb.aralego.com	news	news.tvbs.com.tw	2026-12-22	ad network (ucfunnel)
+dev	block	sync.aralego.com	news	news.tvbs.com.tw	2026-12-22	ad network (ucfunnel)
+dev	block	cookiesync.axis-marketplace.com	news	www.nownews.com	2026-12-22	ad delivery or bidding
+dev	block	tracker.ssp.balance-x.com	news	tw.news.yahoo.com	2026-12-22	cross-site ID sync
+dev	block	sync.bfmio.com	news	news.tvbs.com.tw +3	2026-12-22	ad network (Beachfront)
+dev	block	tr.blismedia.com	news	tw.news.yahoo.com +1	2026-12-22	cross-site ID sync
+dev	block	bttrack.com	news	www.nownews.com	2026-12-22	cross-site ID sync
+dev	block	pcs.ssp.cadent.com	news	news.tvbs.com.tw +1	2026-12-22	ad delivery or bidding
+dev	block	a5755.casalemedia.com	news	udn.com	2026-12-22	ad network (Index Exchange)
+dev	block	dsum-sec.casalemedia.com	news	tw.news.yahoo.com +3	2026-12-22	ad network (Index Exchange)
+dev	block	htlb.casalemedia.com	news	tw.news.yahoo.com	2026-12-22	ad network (Index Exchange)
+dev	block	ssum.casalemedia.com	news	udn.com	2026-12-22	ad network (Index Exchange)
+dev	block	ssum-sec.casalemedia.com	news	tw.news.yahoo.com +1	2026-12-22	ad network (Index Exchange)
+dev	block	us.ck-ie.com	news	tw.news.yahoo.com +1	2026-12-22	tracking or ad measurement
+dev	block	aorta.clickagy.com	news	tw.news.yahoo.com	2026-12-22	tracking or ad measurement
+dev	block	static.cloudflareinsights.com	news	www.chinatimes.com +3	2026-12-22	analytics or measurement (Cloudflare Web Analytics)
+dev	block	beacon.lynx.cognitivlabs.com	news	tw.news.yahoo.com +1	2026-12-22	tracking or ad measurement
+dev	block	s.company-target.com	news	tw.news.yahoo.com +1	2026-12-22	ad delivery or bidding
+dev	block	capi.connatix.com	news	tw.news.yahoo.com +1	2026-12-22	tracking or ad measurement
+dev	block	bh.contextweb.com	news	news.tvbs.com.tw +3	2026-12-22	ad network (PulsePoint)
+dev	block	prebid.cootlogix.com	news	tw.news.yahoo.com	2026-12-22	ad delivery or bidding
+dev	block	sync.cootlogix.com	news	tw.news.yahoo.com +1	2026-12-22	ad delivery or bidding
+dev	block	csync.copper6.com	news	news.tvbs.com.tw +2	2026-12-22	ad network (Copper6)
+dev	block	ads.creative-serving.com	news	tw.news.yahoo.com	2026-12-22	cross-site ID sync
+dev	block	creativecdn.com	news	news.tvbs.com.tw +3	2026-12-22	ad network (RTB House)
+dev	block	invstatic101.creativecdn.com	forum	forum.gamer.com.tw +6	2026-12-22	ad network (RTB House)
+dev	block	prebid-asia.creativecdn.com	news	www.nownews.com	2026-12-22	ad network (RTB House)
+dev	block	dis.criteo.com	news	news.tvbs.com.tw +4	2026-12-22	ad network (Criteo)
+dev	block	grid-bidder.criteo.com	news	news.tvbs.com.tw +4	2026-12-22	ad network (Criteo)
+dev	block	gum.criteo.com	forum	forum.gamer.com.tw +9	2026-12-22	ad network (Criteo)
+dev	block	ssp-sync.criteo.com	news	news.tvbs.com.tw +5	2026-12-22	ad network (Criteo)
+dev	block	ads.us.criteo.com	news	www.nownews.com	2026-12-22	ad network (Criteo)
+dev	block	rtb.da1.us.criteo.com	news	www.nownews.com	2026-12-22	ad network (Criteo)
+dev	block	cat.us5.us.criteo.com	news	www.nownews.com	2026-12-22	ad network (Criteo)
+dev	block	caesar-api.cyntelli.com	blog	www.pixnet.net	2026-12-22	ad delivery or bidding
+dev	block	s3.cyntelli.com	blog	www.pixnet.net	2026-12-22	ad delivery or bidding
+dev	block	match.deepintent.com	news	news.tvbs.com.tw +3	2026-12-22	cross-site tracker (DeepIntent)
+dev	block	tempest.services.disqus.com	news	www.chinatimes.com	2026-12-22	ad network (Disqus Ads)
+dev	block	ssp.disqus.com	news	tw.news.yahoo.com +1	2026-12-22	ad network (Disqus Ads)
+dev	block	33across-match.dotomi.com	news	www.nownews.com	2026-12-22	cross-site ID sync
+dev	block	beachfront-match.dotomi.com	news	tw.news.yahoo.com	2026-12-22	cross-site ID sync
+dev	block	casale-match.dotomi.com	news	udn.com	2026-12-22	cross-site ID sync
+dev	block	proc.ad.cpe.dotomi.com	news	www.ltn.com.tw	2026-12-22	ad delivery or bidding
+dev	block	match.sync.ad.cpe.dotomi.com	news	www.nownews.com	2026-12-22	cross-site ID sync
+dev	block	gumgum-match.dotomi.com	news	tw.news.yahoo.com	2026-12-22	cross-site ID sync
+dev	block	inmobi-match.dotomi.com	news	www.nownews.com	2026-12-22	cross-site ID sync
+dev	block	krush-match.dotomi.com	news	www.nownews.com	2026-12-22	cross-site ID sync
+dev	block	medianet-match.dotomi.com	news	tw.news.yahoo.com	2026-12-22	cross-site ID sync
+dev	block	openweb-match.dotomi.com	news	tw.news.yahoo.com	2026-12-22	cross-site ID sync
+dev	block	openx2-match.dotomi.com	news	tw.news.yahoo.com	2026-12-22	cross-site ID sync
+dev	block	prebid-match.dotomi.com	news	tw.news.yahoo.com	2026-12-22	cross-site ID sync
+dev	block	pubmatic-match.dotomi.com	news	tw.news.yahoo.com +1	2026-12-22	cross-site ID sync
+dev	block	cdn.doubleverify.com	news	udn.com	2026-12-22	cross-site tracker (DoubleVerify)
+dev	block	rtb0.doubleverify.com	news	udn.com	2026-12-22	cross-site tracker (DoubleVerify)
+dev	block	tps.doubleverify.com	news	udn.com	2026-12-22	cross-site tracker (DoubleVerify)
+dev	block	emrldtp.com	blog	www.pixnet.net	2026-12-22	ad delivery or bidding
+dev	block	ittpx.eskimi.com	news	www.nownews.com	2026-12-22	cross-site ID sync
+dev	block	ittpx-us-e.eskimi.com	news	www.nownews.com	2026-12-22	cross-site ID sync
+dev	block	lb.eu-1-id5-sync.com	news	news.tvbs.com.tw +1	2026-12-22	cross-site tracker (ID5)
+dev	block	tracenep.exchbid.com	news	news.tvbs.com.tw +1	2026-12-22	cross-site ID sync
+dev	block	loadm.exelator.com	news	news.tvbs.com.tw +1	2026-12-22	cross-site tracker (Nielsen)
+dev	block	ad-events.flashtalking.com	news	udn.com	2026-12-22	ad network (Flashtalking)
+dev	block	cdn.flashtalking.com	news	udn.com	2026-12-22	ad network (Flashtalking)
+dev	block	d9.flashtalking.com	news	udn.com	2026-12-22	ad network (Flashtalking)
+dev	block	secure.flashtalking.com	news	udn.com	2026-12-22	ad network (Flashtalking)
+dev	block	servedby.flashtalking.com	news	udn.com	2026-12-22	ad network (Flashtalking)
+dev	block	track.data.gamania.com	news	www.nownews.com	2026-12-22	analytics or measurement (Gamania Analytics)
+dev	block	js.genieessp.com	news	udn.com +1	2026-12-22	ad network (Geniee)
+dev	block	pre.glotgrx.com	news	udn.com	2026-12-22	tracking or ad measurement
+dev	block	adservice.google.com	news	www.ltn.com.tw +3	2026-12-22	ad network (Google Ads)
+dev	block	analytics.google.com	forum	forum.gamer.com.tw +8	2026-12-22	analytics or measurement (Google Analytics)
+dev	block	fundingchoicesmessages.google.com	forum	forum.gamer.com.tw +6	2026-12-22	ad network (Google Ads)
+dev	block	www.google-analytics.com	news	tw.news.yahoo.com +3	2026-12-22	analytics or measurement (Google Analytics)
+dev	block	imasdk.googleapis.com	news	news.tvbs.com.tw +4	2026-12-22	ad network (Google IMA)
+dev	block	ade.googlesyndication.com	news	udn.com +1	2026-12-22	ad network (Google AdMob)
+dev	block	pagead2.googlesyndication.com	forum	forum.gamer.com.tw +9	2026-12-22	ad network (Google AdMob)
+dev	block	safeframe.googlesyndication.com	forum	forum.gamer.com.tw +9	2026-12-22	ad network (Google AdMob)
+dev	block	tpc.googlesyndication.com	forum	forum.gamer.com.tw +9	2026-12-22	ad network (Google AdMob)
+dev	block	www.googletagmanager.com	forum	forum.gamer.com.tw +9	2026-12-22	analytics or measurement (Google Tag Manager)
+dev	block	www.googletagservices.com	news	udn.com +2	2026-12-22	ad network (Google AdMob)
+dev	block	rtb.gumgum.com	news	tw.news.yahoo.com +1	2026-12-22	ad network (GumGum)
+dev	block	usersync.gumgum.com	news	tw.news.yahoo.com +1	2026-12-22	ad network (GumGum)
+dev	block	ad-specs.guoshipartners.com	news	www.ltn.com.tw	2026-12-22	ad network (OneAD)
+dev	block	ad.holmesmind.com	news	news.tvbs.com.tw +2	2026-12-22	ad network (ClickForce)
+dev	block	c.holmesmind.com	news	news.tvbs.com.tw +2	2026-12-22	ad network (ClickForce)
+dev	block	id5-sync.com	news	news.tvbs.com.tw +7	2026-12-22	cross-site tracker (ID5)
+dev	block	api.id5-sync.com	news	news.tvbs.com.tw +2	2026-12-22	cross-site tracker (ID5)
+dev	block	cdn.id5-sync.com	news	www.nownews.com +1	2026-12-22	cross-site tracker (ID5)
+dev	block	js-sec.indexww.com	news	tw.news.yahoo.com	2026-12-22	ad network (Index Exchange)
+dev	block	k8s1-event-tracker-sj.lb.indexww.com	news	udn.com	2026-12-22	ad network (Index Exchange)
+dev	block	sync.inmobi.com	news	news.tvbs.com.tw +3	2026-12-22	ad network (InMobi)
+dev	block	api.w.inmobi.com	news	www.chinatimes.com +1	2026-12-22	ad network (InMobi)
+dev	block	sync.intentiq.com	news	tw.news.yahoo.com +1	2026-12-22	ad delivery or bidding
+dev	block	sync.ipredictive.com	news	news.tvbs.com.tw +2	2026-12-22	ad network (Adelphic)
+dev	block	pxl.iqm.com	news	tw.news.yahoo.com	2026-12-22	ad delivery or bidding
+dev	block	cs.iqzone.com	news	tw.news.yahoo.com	2026-12-22	tracking or ad measurement
+dev	block	cdn.js7k.com	news	tw.news.yahoo.com	2026-12-22	ad delivery or bidding
+dev	block	act.ds.kakao.com	news	udn.com +1	2026-12-22	ad network (Kakao Ads)
+dev	block	cs.krushmedia.com	news	tw.news.yahoo.com +1	2026-12-22	ad delivery or bidding
+dev	block	i.liadm.com	news	news.tvbs.com.tw +3	2026-12-22	cross-site tracker (LiveIntent)
+dev	block	i6.liadm.com	news	news.tvbs.com.tw +2	2026-12-22	cross-site tracker (LiveIntent)
+dev	block	idx.liadm.com	news	tw.news.yahoo.com +1	2026-12-22	cross-site tracker (LiveIntent)
+dev	block	rp.liadm.com	news	tw.news.yahoo.com +1	2026-12-22	cross-site tracker (LiveIntent)
+dev	block	pool.liftdsp.com	news	tw.news.yahoo.com	2026-12-22	cross-site ID sync
+dev	block	ap.lijit.com	news	tw.news.yahoo.com +4	2026-12-22	ad network (Sovrn)
+dev	block	ce.lijit.com	news	tw.news.yahoo.com +1	2026-12-22	ad network (Sovrn)
+dev	block	px.ads.linkedin.com	news	news.tvbs.com.tw +4	2026-12-22	ad network (LinkedIn Ads)
+dev	block	flx1454.lporirxe.com	news	udn.com	2026-12-22	tracking or ad measurement
+dev	block	match.marketiq.com	news	udn.com	2026-12-22	cross-site ID sync
+dev	block	sync.mathtag.com	news	tw.news.yahoo.com +2	2026-12-22	ad network (MediaMath)
+dev	block	idpix.media6degrees.com	news	tw.news.yahoo.com	2026-12-22	ad delivery or bidding
+dev	block	go.mediagotechnology.com	news	tw.news.yahoo.com +1	2026-12-22	cross-site ID sync
+dev	block	rtb.mfadsrvr.com	news	news.tvbs.com.tw +2	2026-12-22	ad network (MediaForce)
+dev	block	rtb-use.mfadsrvr.com	news	www.nownews.com	2026-12-22	ad network (MediaForce)
+dev	block	hb.minutemedia-prebid.com	news	www.chinatimes.com	2026-12-22	ad delivery or bidding
+dev	block	ml314.com	news	news.tvbs.com.tw +1	2026-12-22	cross-site tracker (Bombora)
+dev	block	mfx.mobilefuse.com	news	tw.news.yahoo.com +1	2026-12-22	cross-site ID sync
+dev	block	odr.mookie1.com	news	news.tvbs.com.tw +1	2026-12-22	cross-site tracker (Mookie)
+dev	block	identity.mparticle.com	news	news.tvbs.com.tw	2026-12-22	ad delivery or bidding
+dev	block	jssdkcdns.mparticle.com	news	news.tvbs.com.tw	2026-12-22	ad delivery or bidding
+dev	block	jssdks.mparticle.com	news	news.tvbs.com.tw	2026-12-22	tracking or ad measurement
+dev	block	cookies.nextmillmedia.com	news	www.nownews.com	2026-12-22	cross-site ID sync
+dev	block	cm.nhnace.com	news	udn.com +1	2026-12-22	ad network (NHN ACE)
+dev	block	visitor.omnitagjs.com	news	www.ltn.com.tw +1	2026-12-22	ad network (Omnitag)
+dev	block	visitor-gen01.omnitagjs.com	news	www.nownews.com	2026-12-22	ad network (Omnitag)
+dev	block	visitor-ow.omnitagjs.com	news	tw.news.yahoo.com	2026-12-22	ad network (Omnitag)
+dev	block	pixel.onaudience.com	news	news.tvbs.com.tw +2	2026-12-22	cross-site tracker (OnAudience)
+dev	block	onetag-sys.com	news	tw.news.yahoo.com +3	2026-12-22	ad network (OneTag)
+dev	block	cs.openwebmp.com	news	tw.news.yahoo.com	2026-12-22	cross-site ID sync
+dev	block	pbs-cs.openwebmp.com	news	tw.news.yahoo.com	2026-12-22	ad delivery or bidding
+dev	block	t.adx.opera.com	news	news.tvbs.com.tw +3	2026-12-22	ad network (Opera Ads)
+dev	block	t.oa.opera.com	news	tw.news.yahoo.com +1	2026-12-22	ad network (Opera Ads)
+dev	block	b1sync.outbrain.com	news	tw.news.yahoo.com +2	2026-12-22	ad network (Outbrain)
+dev	block	sync.outbrain.com	news	tw.news.yahoo.com	2026-12-22	ad network (Outbrain)
+dev	block	boot.pbstck.com	news	www.nownews.com	2026-12-22	ad delivery or bidding
+dev	block	cdn.pbstck.com	news	www.nownews.com	2026-12-22	ad delivery or bidding
+dev	block	intake.pbstck.com	news	www.nownews.com	2026-12-22	ad delivery or bidding
+dev	block	prebid-server.pbstck.com	news	www.nownews.com	2026-12-22	cross-site ID sync
+dev	block	pippio.com	news	news.tvbs.com.tw +4	2026-12-22	cross-site tracker (LiveRamp)
+dev	block	cs.playdigo.com	news	www.nownews.com	2026-12-22	tracking or ad measurement
+dev	block	sync.plusoneads.com	news	tw.news.yahoo.com +1	2026-12-22	cross-site ID sync
+dev	block	jadserve.postrelease.com	news	news.tvbs.com.tw +2	2026-12-22	ad network (Nativo)
+dev	block	ads.pubmatic.com	news	tw.news.yahoo.com +1	2026-12-22	ad network (PubMatic)
+dev	block	hbopenbid.pubmatic.com	news	tw.news.yahoo.com +1	2026-12-22	ad network (PubMatic)
+dev	block	image2.pubmatic.com	news	news.tvbs.com.tw +4	2026-12-22	ad network (PubMatic)
+dev	block	image4.pubmatic.com	news	tw.news.yahoo.com +1	2026-12-22	ad network (PubMatic)
+dev	block	image6.pubmatic.com	news	tw.news.yahoo.com +2	2026-12-22	ad network (PubMatic)
+dev	block	image8.pubmatic.com	news	news.tvbs.com.tw +5	2026-12-22	ad network (PubMatic)
+dev	block	simage2.pubmatic.com	news	tw.news.yahoo.com +1	2026-12-22	ad network (PubMatic)
+dev	block	simage4.pubmatic.com	news	tw.news.yahoo.com +1	2026-12-22	ad network (PubMatic)
+dev	block	ut.pubmatic.com	news	tw.news.yahoo.com +1	2026-12-22	ad network (PubMatic)
+dev	block	rules.quantcount.com	news	www.ltn.com.tw +1	2026-12-22	cross-site tracker (Quantcast)
+dev	block	cms.quantserve.com	news	news.tvbs.com.tw +2	2026-12-22	cross-site tracker (Quantcast)
+dev	block	pixel.quantserve.com	news	www.ltn.com.tw +1	2026-12-22	cross-site tracker (Quantcast)
+dev	block	secure.quantserve.com	news	www.ltn.com.tw +1	2026-12-22	cross-site tracker (Quantcast)
+dev	block	tag.researchnow.com	news	udn.com	2026-12-22	tracking or ad measurement
+dev	block	live.rezync.com	news	tw.news.yahoo.com	2026-12-22	cross-site ID sync
+dev	block	p.rfihub.com	news	tw.news.yahoo.com +1	2026-12-22	ad network (Zeta)
+dev	block	sync.richaudience.com	news	tw.news.yahoo.com +1	2026-12-22	ad delivery or bidding
+dev	block	crs.rixbeedesk.com	news	www.setn.com	2026-12-22	ad delivery or bidding
+dev	block	global.trk-adv.rixbeedesk.com	news	www.setn.com	2026-12-22	ad delivery or bidding
+dev	block	api.rlcdn.com	news	tw.news.yahoo.com	2026-12-22	cross-site tracker (LiveRamp)
+dev	block	id.rlcdn.com	news	news.tvbs.com.tw +5	2026-12-22	cross-site tracker (LiveRamp)
+dev	block	idsync.rlcdn.com	news	news.tvbs.com.tw +4	2026-12-22	cross-site tracker (LiveRamp)
+dev	block	bpi.rtactivate.com	news	tw.news.yahoo.com	2026-12-22	ad delivery or bidding
+dev	block	tracker.rtb-oveeo.com	news	tw.news.yahoo.com +1	2026-12-22	cross-site ID sync
+dev	block	esp.rtbhouse.com	news	udn.com	2026-12-22	ad delivery or bidding
+dev	block	t.rtbscale.com	news	tw.news.yahoo.com	2026-12-22	cross-site ID sync
+dev	block	trace.us.rtbwise.com	news	news.tvbs.com.tw +2	2026-12-22	ad network (RTBWise)
+dev	block	ads.rubiconproject.com	news	tw.news.yahoo.com	2026-12-22	ad network (Magnite / Rubicon)
+dev	block	beacon-iad6.rubiconproject.com	news	tw.news.yahoo.com	2026-12-22	ad network (Magnite / Rubicon)
+dev	block	eus.rubiconproject.com	news	tw.news.yahoo.com +2	2026-12-22	ad network (Magnite / Rubicon)
+dev	block	fastlane.rubiconproject.com	news	news.tvbs.com.tw +4	2026-12-22	ad network (Magnite / Rubicon)
+dev	block	pixel.rubiconproject.com	news	news.tvbs.com.tw +6	2026-12-22	ad network (Magnite / Rubicon)
+dev	block	pixel-apac.rubiconproject.com	news	www.nownews.com +1	2026-12-22	ad network (Magnite / Rubicon)
+dev	block	pixel-eu.rubiconproject.com	news	tw.news.yahoo.com	2026-12-22	ad network (Magnite / Rubicon)
+dev	block	pixel-us-east.rubiconproject.com	news	tw.news.yahoo.com +1	2026-12-22	ad network (Magnite / Rubicon)
+dev	block	prebid-server.rubiconproject.com	news	www.chinatimes.com	2026-12-22	ad network (Magnite / Rubicon)
+dev	block	secure-assets.rubiconproject.com	news	tw.news.yahoo.com +2	2026-12-22	ad network (Magnite / Rubicon)
+dev	block	smarttag.rubiconproject.com	news	tw.news.yahoo.com	2026-12-22	ad network (Magnite / Rubicon)
+dev	block	token.rubiconproject.com	news	tw.news.yahoo.com +3	2026-12-22	ad network (Magnite / Rubicon)
+dev	block	ced-ns.sascdn.com	news	tw.news.yahoo.com	2026-12-22	ad delivery or bidding
+dev	block	sb.scorecardresearch.com	news	news.tvbs.com.tw +7	2026-12-22	cross-site tracker (Comscore)
+dev	block	prebid.scupio.com	news	udn.com +2	2026-12-22	ad network (Scupio)
+dev	block	cs.seedtag.com	news	tw.news.yahoo.com	2026-12-22	cross-site ID sync
+dev	block	s.seedtag.com	news	news.tvbs.com.tw +3	2026-12-22	ad network (Seedtag)
+dev	block	ad.setn.com	news	www.setn.com	2026-12-22	ad network (SETN Ads)
+dev	block	match.sharethrough.com	news	tw.news.yahoo.com +3	2026-12-22	ad network (Sharethrough)
+dev	block	pixel-sync.sitescout.com	news	news.tvbs.com.tw +3	2026-12-22	ad network (SiteScout)
+dev	block	csync.smartadserver.com	news	tw.news.yahoo.com +1	2026-12-22	ad network (Equativ / Smart)
+dev	block	prg-apac.smartadserver.com	news	www.chinatimes.com +1	2026-12-22	ad network (Equativ / Smart)
+dev	block	rtb-csync.smartadserver.com	news	tw.news.yahoo.com +4	2026-12-22	ad network (Equativ / Smart)
+dev	block	ssbsync.smartadserver.com	news	news.tvbs.com.tw +4	2026-12-22	ad network (Equativ / Smart)
+dev	block	ssbsync-global.smartadserver.com	news	news.tvbs.com.tw +2	2026-12-22	ad network (Equativ / Smart)
+dev	block	sync.smartadserver.com	news	tw.news.yahoo.com +1	2026-12-22	ad network (Equativ / Smart)
+dev	block	csync.smilewanted.com	news	www.nownews.com	2026-12-22	cross-site ID sync
+dev	block	sync.go.sonobi.com	news	tw.news.yahoo.com +2	2026-12-22	ad network (Sonobi)
+dev	block	sp-gn.com	news	udn.com +1	2026-12-22	ad delivery or bidding
+dev	block	bid.sparteo.com	news	www.nownews.com	2026-12-22	ad delivery or bidding
+dev	block	sync.sparteo.com	news	www.nownews.com	2026-12-22	cross-site ID sync
+dev	block	a.sportradarserving.com	news	udn.com +1	2026-12-22	cross-site ID sync
+dev	block	sync.springserve.com	news	www.nownews.com	2026-12-22	ad network (SpringServe)
+dev	block	sync.srv.stackadapt.com	news	news.tvbs.com.tw +3	2026-12-22	ad network (StackAdapt)
+dev	block	ads.stickyadstv.com	news	www.nownews.com	2026-12-22	cross-site ID sync
+dev	block	syncingbridge.com	news	tw.news.yahoo.com +1	2026-12-22	ad delivery or bidding
+dev	block	api.taboola.com	news	tw.news.yahoo.com	2026-12-22	ad network (Taboola)
+dev	block	beacon.taboola.com	news	udn.com	2026-12-22	ad network (Taboola)
+dev	block	beacon.bidder.taboola.com	news	www.chinatimes.com	2026-12-22	ad network (Taboola)
+dev	block	display.bidder.taboola.com	news	news.tvbs.com.tw +3	2026-12-22	ad network (Taboola)
+dev	block	cdn.taboola.com	news	news.tvbs.com.tw +6	2026-12-22	ad network (Taboola)
+dev	block	cds.taboola.com	news	news.tvbs.com.tw +3	2026-12-22	ad network (Taboola)
+dev	block	images.taboola.com	news	news.tvbs.com.tw +4	2026-12-22	ad network (Taboola)
+dev	block	imprlatbmp.taboola.com	news	udn.com	2026-12-22	ad network (Taboola)
+dev	block	la-match.taboola.com	news	udn.com	2026-12-22	ad network (Taboola)
+dev	block	la-trc-events.taboola.com	news	news.tvbs.com.tw +4	2026-12-22	ad network (Taboola)
+dev	block	la-vid-events.taboola.com	news	udn.com	2026-12-22	ad network (Taboola)
+dev	block	match.taboola.com	news	news.tvbs.com.tw	2026-12-22	ad network (Taboola)
+dev	block	pm-widget.taboola.com	news	news.tvbs.com.tw +2	2026-12-22	ad network (Taboola)
+dev	block	sync.taboola.com	news	news.tvbs.com.tw +3	2026-12-22	ad network (Taboola)
+dev	block	sync-t1.taboola.com	news	news.tvbs.com.tw +1	2026-12-22	ad network (Taboola)
+dev	block	trc.taboola.com	news	news.tvbs.com.tw +6	2026-12-22	ad network (Taboola)
+dev	block	vidstat.taboola.com	news	news.tvbs.com.tw +2	2026-12-22	ad network (Taboola)
+dev	block	pixel.tapad.com	news	news.tvbs.com.tw +4	2026-12-22	cross-site tracker (Tapad)
+dev	block	sonata-notifications.taptapnetworks.com	news	www.nownews.com +1	2026-12-22	cross-site ID sync
+dev	block	thrtle.com	news	tw.news.yahoo.com +2	2026-12-22	cross-site tracker (Throtle)
+dev	block	api-sg.tingot.com	news	news.tvbs.com.tw +1	2026-12-22	cross-site ID sync
+dev	block	ads.travelaudience.com	blog	www.pixnet.net	2026-12-22	tracking or ad measurement
+dev	block	in.treasuredata.com	news	news.tvbs.com.tw +3	2026-12-22	analytics or measurement (Treasure Data)
+dev	block	partners.tremorhub.com	news	tw.news.yahoo.com	2026-12-22	cross-site ID sync
+dev	block	a.tribalfusion.com	news	tw.news.yahoo.com +1	2026-12-22	ad network (Tribal Fusion)
+dev	block	s.tribalfusion.com	news	tw.news.yahoo.com +1	2026-12-22	ad network (Tribal Fusion)
+dev	block	hb.trustedstack.com	news	tw.news.yahoo.com +1	2026-12-22	ad network (Media.net)
+dev	block	lg1.hb.trustedstack.com	news	tw.news.yahoo.com	2026-12-22	ad network (Media.net)
+dev	block	v6.truvidplayer.com	news	www.ltn.com.tw +1	2026-12-22	ad delivery or bidding
+dev	block	cnt.trvdp.com	news	www.ltn.com.tw	2026-12-22	ad delivery or bidding
+dev	block	go.trvdp.com	news	udn.com +2	2026-12-22	ad delivery or bidding
+dev	block	s.trvdp.com	news	www.ltn.com.tw +1	2026-12-22	ad delivery or bidding
+dev	block	tsdtocl.com	news	tw.news.yahoo.com	2026-12-22	ad delivery or bidding
+dev	block	ad.turn.com	news	tw.news.yahoo.com +1	2026-12-22	ad network (Amobee / Turn)
+dev	block	d.turn.com	news	tw.news.yahoo.com +2	2026-12-22	ad network (Amobee / Turn)
+dev	block	p.tvpixel.com	news	udn.com	2026-12-22	ad delivery or bidding
+dev	block	de.tynt.com	news	tw.news.yahoo.com +1	2026-12-22	ad network (33Across)
+dev	block	hde.tynt.com	news	tw.news.yahoo.com +1	2026-12-22	ad network (33Across)
+dev	block	sync.targeting.unrulymedia.com	news	tw.news.yahoo.com +2	2026-12-22	ad network (Unruly)
+dev	block	a.vidoomy.com	news	www.nownews.com +1	2026-12-22	ad network (Vidoomy)
+dev	block	ad.vidoomy.com	news	www.nownews.com +1	2026-12-22	ad network (Vidoomy)
+dev	block	ads.vidoomy.com	news	www.nownews.com +1	2026-12-22	ad network (Vidoomy)
+dev	block	vpaid.vidoomy.com	news	www.nownews.com +1	2026-12-22	ad network (Vidoomy)
+dev	block	astg.widerplanet.com	news	udn.com +1	2026-12-22	ad network (Wider Planet)
+dev	block	cms.analytics.yahoo.com	news	tw.news.yahoo.com	2026-12-22	analytics or measurement (Yahoo Analytics)
+dev	block	connectid.analytics.yahoo.com	news	news.tvbs.com.tw +3	2026-12-22	analytics or measurement (Yahoo Analytics)
+dev	block	opus.analytics.yahoo.com	news	tw.news.yahoo.com	2026-12-22	analytics or measurement (Yahoo Analytics)
+dev	block	ups.analytics.yahoo.com	news	news.tvbs.com.tw +5	2026-12-22	analytics or measurement (Yahoo Analytics)
+dev	block	pbd.yahoo.com	news	tw.news.yahoo.com	2026-12-22	tracking or ad measurement
+dev	block	pbs.yahoo.com	news	tw.news.yahoo.com +1	2026-12-22	cross-site ID sync
+dev	block	signal-service.pbs.yahoo.com	news	tw.news.yahoo.com	2026-12-22	ad delivery or bidding
+dev	block	c2shb-oao.ssp.yahoo.com	news	tw.news.yahoo.com	2026-12-22	ad delivery or bidding
+dev	block	pn.ybp.yahoo.com	news	tw.news.yahoo.com	2026-12-22	tracking or ad measurement
+dev	block	ads.yieldmo.com	news	news.tvbs.com.tw +3	2026-12-22	ad network (Yieldmo)
+dev	block	sync-km.ads.yieldmo.com	news	www.nownews.com	2026-12-22	ad network (Yieldmo)
+dev	block	gw-iad-bid.ymmobi.com	news	udn.com +1	2026-12-22	cross-site ID sync
+dev	block	mwzeom.zeotap.com	news	news.tvbs.com.tw +1	2026-12-22	cross-site tracker (Zeotap)
+dev	block	wnsrvbjmeprtfrnfx.ay.delivery	news	tw.news.yahoo.com	2026-12-22	ad delivery or bidding
+dev	block	wt.rqtrk.eu	news	tw.news.yahoo.com +1	2026-12-22	ad delivery or bidding
+dev	block	um.simpli.fi	news	tw.news.yahoo.com +1	2026-12-22	ad network (Simplifi)
+dev	block	ep1.adtrafficquality.google	forum	forum.gamer.com.tw +7	2026-12-22	ad network (Google AdMob)
+dev	block	ep2.adtrafficquality.google	forum	forum.gamer.com.tw +7	2026-12-22	ad network (Google AdMob)
+dev	block	a.ad.gt	news	www.ltn.com.tw	2026-12-22	cross-site ID sync
+dev	block	ids.ad.gt	news	www.ltn.com.tw	2026-12-22	cross-site ID sync
+dev	block	ids4.ad.gt	news	www.ltn.com.tw	2026-12-22	cross-site ID sync
+dev	block	p.ad.gt	news	www.ltn.com.tw	2026-12-22	ad delivery or bidding
+dev	block	pixels.ad.gt	news	www.ltn.com.tw	2026-12-22	tracking or ad measurement
+dev	block	api-ssp.spot.im	news	tw.news.yahoo.com	2026-12-22	tracking or ad measurement
+dev	block	admd.ink	news	udn.com +1	2026-12-22	ad delivery or bidding
+dev	block	dip.admd.ink	news	udn.com +1	2026-12-22	ad delivery or bidding
+dev	block	sync.1rx.io	news	news.tvbs.com.tw +4	2026-12-22	ad network (Unruly)
+dev	block	cm-mx.advolve.io	news	news.tvbs.com.tw +1	2026-12-22	tracking or ad measurement
+dev	block	match.prod.bidr.io	news	tw.news.yahoo.com +3	2026-12-22	ad network (Beeswax)
+dev	block	sync.connectad.io	news	www.nownews.com	2026-12-22	cross-site ID sync
+dev	block	api.dable.io	news	udn.com +3	2026-12-22	ad network (Dable)
+dev	block	images.dable.io	news	udn.com +1	2026-12-22	ad network (Dable)
+dev	block	static.dable.io	news	udn.com +3	2026-12-22	ad network (Dable)
+dev	block	target.digitalaudience.io	news	tw.news.yahoo.com	2026-12-22	cross-site ID sync
+dev	block	analytics.id5-tech.io	news	news.tvbs.com.tw +1	2026-12-22	tracking or ad measurement
+dev	block	trace.mediago.io	news	news.tvbs.com.tw +1	2026-12-22	cross-site ID sync
+dev	block	sync.pinklion.io	news	www.nownews.com	2026-12-22	tracking or ad measurement
+dev	block	dsp-2.presage.io	news	tw.news.yahoo.com	2026-12-22	ad network (Ogury)
+dev	block	ms-cookie-sync.presage.io	news	tw.news.yahoo.com	2026-12-22	ad network (Ogury)
+dev	block	ad.vidverto.io	news	www.chinatimes.com	2026-12-22	ad delivery or bidding
+dev	block	cs.yellowblue.io	news	tw.news.yahoo.com	2026-12-22	cross-site ID sync
+dev	block	cs-server-s2s.yellowblue.io	news	www.nownews.com	2026-12-22	cross-site ID sync
+dev	block	pbs-cs.yellowblue.io	news	tw.news.yahoo.com	2026-12-22	ad delivery or bidding
+dev	block	b.logly.co.jp	news	www.nownews.com +1	2026-12-22	ad network (Logly)
+dev	block	l.logly.co.jp	news	www.nownews.com +1	2026-12-22	ad network (Logly)
+dev	block	sync.logly.co.jp	news	www.nownews.com +1	2026-12-22	ad network (Logly)
+dev	block	cpt.geniee.jp	news	www.chinatimes.com	2026-12-22	ad network (Geniee)
+dev	block	aladdin.genieesspv.jp	news	udn.com +1	2026-12-22	ad network (Geniee)
+dev	block	ialaddin.genieesspv.jp	news	udn.com +1	2026-12-22	ad network (Geniee)
+dev	block	rt.gsspat.jp	news	www.chinatimes.com	2026-12-22	ad delivery or bidding
+dev	block	works.gsspcln.jp	news	www.chinatimes.com	2026-12-22	ad network (Geniee)
+dev	block	cs.gssprt.jp	news	udn.com +2	2026-12-22	ad network (Geniee)
+dev	block	aw.dw.impact-ad.jp	news	www.nownews.com +1	2026-12-22	ad network (Impact Ad)
+dev	block	yads.c.yimg.jp	news	www.chinatimes.com	2026-12-22	ad network (Yahoo JP Ads)
+dev	block	ssp.mman.kr	news	udn.com +1	2026-12-22	ad network (Mezzo)
+dev	block	sync.adrtb.live	news	tw.news.yahoo.com	2026-12-22	cross-site ID sync
+dev	block	sync.iqzonertb.live	news	tw.news.yahoo.com	2026-12-22	cross-site ID sync
+dev	block	sync.pmbmonetize.live	news	tw.news.yahoo.com	2026-12-22	cross-site ID sync
+dev	block	sync.rbstsystems.live	news	tw.news.yahoo.com	2026-12-22	cross-site ID sync
+dev	block	csync.loopme.me	news	news.tvbs.com.tw +4	2026-12-22	ad network (LoopMe)
+dev	block	a.clarity.ms	news	www.nownews.com	2026-12-22	analytics or measurement (Microsoft Clarity)
+dev	block	b.clarity.ms	news	news.tvbs.com.tw +1	2026-12-22	analytics or measurement (Microsoft Clarity)
+dev	block	c.clarity.ms	news	news.tvbs.com.tw +3	2026-12-22	analytics or measurement (Microsoft Clarity)
+dev	block	h.clarity.ms	news	www.nownews.com	2026-12-22	analytics or measurement (Microsoft Clarity)
+dev	block	j.clarity.ms	news	www.ltn.com.tw	2026-12-22	analytics or measurement (Microsoft Clarity)
+dev	block	o.clarity.ms	news	news.tvbs.com.tw +1	2026-12-22	analytics or measurement (Microsoft Clarity)
+dev	block	s.clarity.ms	news	www.ltn.com.tw	2026-12-22	analytics or measurement (Microsoft Clarity)
+dev	block	scripts.clarity.ms	news	news.tvbs.com.tw +3	2026-12-22	analytics or measurement (Microsoft Clarity)
+dev	block	www.clarity.ms	news	news.tvbs.com.tw +3	2026-12-22	analytics or measurement (Microsoft Clarity)
+dev	block	id.rtb.mx	news	www.nownews.com	2026-12-22	tracking or ad measurement
+dev	block	rr4---sn-p5qlsn6z.c.2mdn.net	blog	www.pixnet.net	2026-12-22	ad network (Google AdMob)
+dev	block	gcdn.2mdn.net	blog	www.pixnet.net	2026-12-22	ad network (Google AdMob)
+dev	block	s0.2mdn.net	news	udn.com +1	2026-12-22	ad network (Google AdMob)
+dev	block	c3.a-mo.net	news	www.chinatimes.com	2026-12-22	ad network (AdaptMX)
+dev	block	prebid.a-mo.net	news	news.tvbs.com.tw +3	2026-12-22	ad network (AdaptMX)
+dev	block	sync.a-mo.net	news	tw.news.yahoo.com +1	2026-12-22	ad network (AdaptMX)
+dev	block	use3-sync.a-mo.net	news	news.tvbs.com.tw +2	2026-12-22	ad network (AdaptMX)
+dev	block	us1rtb-user-sync.adbind.net	news	tw.news.yahoo.com	2026-12-22	cross-site ID sync
+dev	block	c1.adform.net	news	tw.news.yahoo.com +1	2026-12-22	ad network (Adform)
+dev	block	cm.adform.net	news	tw.news.yahoo.com +2	2026-12-22	ad network (Adform)
+dev	block	track.adform.net	news	tw.news.yahoo.com	2026-12-22	ad network (Adform)
+dev	block	echo.adgeek.net	blog	www.pixnet.net	2026-12-22	ad delivery or bidding
+dev	block	r.adgeek.net	blog	www.pixnet.net	2026-12-22	cross-site tracker (AdGeek)
+dev	block	eu-rtbstack-cm.admixer.net	news	www.nownews.com	2026-12-22	cross-site ID sync
+dev	block	np1-cs.amx1.net	news	www.nownews.com	2026-12-22	cross-site ID sync
+dev	block	ad2.apx.appier.net	news	www.chinatimes.com	2026-12-22	ad network (Appier)
+dev	block	gocm.c.appier.net	news	www.chinatimes.com	2026-12-22	ad network (Appier)
+dev	block	s.c.appier.net	news	news.tvbs.com.tw +2	2026-12-22	ad network (Appier)
+dev	block	r.bidswitch.net	news	tw.news.yahoo.com +1	2026-12-22	ad network (BidSwitch)
+dev	block	x.bidswitch.net	news	news.tvbs.com.tw +6	2026-12-22	ad network (BidSwitch)
+dev	block	pxl.connexity.net	news	news.tvbs.com.tw +2	2026-12-22	cross-site tracker (Connexity)
+dev	block	static.criteo.net	forum	forum.gamer.com.tw +7	2026-12-22	ad network (Criteo)
+dev	block	imageproxy.us.criteo.net	news	www.nownews.com	2026-12-22	ad network (Criteo)
+dev	block	client-side-metrics.us5.us.criteo.net	news	www.nownews.com	2026-12-22	ad network (Criteo)
+dev	block	bcp.crwdcntrl.net	news	news.tvbs.com.tw +5	2026-12-22	cross-site tracker (Lotame)
+dev	block	id.crwdcntrl.net	blog	www.pixnet.net	2026-12-22	cross-site tracker (Lotame)
+dev	block	sync.crwdcntrl.net	news	news.tvbs.com.tw +2	2026-12-22	cross-site tracker (Lotame)
+dev	block	tags.crwdcntrl.net	news	news.tvbs.com.tw +5	2026-12-22	cross-site tracker (Lotame)
+dev	block	analytics.ad.daum.net	news	udn.com +1	2026-12-22	ad network (Kakao / Daum Ads)
+dev	block	dpm.demdex.net	news	tw.news.yahoo.com +1	2026-12-22	cross-site tracker (Adobe Audience)
+dev	block	ad.doubleclick.net	news	udn.com +5	2026-12-22	ad network (Google AdMob)
+dev	block	15230196.fls.doubleclick.net	news	www.ltn.com.tw +3	2026-12-22	ad network (Google AdMob)
+dev	block	9530821.fls.doubleclick.net	news	www.ltn.com.tw	2026-12-22	ad network (Google AdMob)
+dev	block	bid.g.doubleclick.net	news	udn.com	2026-12-22	ad network (Google AdMob)
+dev	block	cm.g.doubleclick.net	forum	forum.gamer.com.tw +9	2026-12-22	ad network (Google AdMob)
+dev	block	googleads.g.doubleclick.net	news	udn.com +3	2026-12-22	ad network (Google AdMob)
+dev	block	googleads4.g.doubleclick.net	news	udn.com +1	2026-12-22	ad network (Google AdMob)
+dev	block	pubads.g.doubleclick.net	news	udn.com	2026-12-22	ad network (Google AdMob)
+dev	block	securepubads.g.doubleclick.net	forum	forum.gamer.com.tw +9	2026-12-22	ad network (Google AdMob)
+dev	block	stats.g.doubleclick.net	forum	forum.gamer.com.tw +8	2026-12-22	ad network (Google AdMob)
+dev	block	static.doubleclick.net	news	www.chinatimes.com	2026-12-22	ad network (Google AdMob)
+dev	block	rtd-tm.everesttech.net	news	news.tvbs.com.tw +2	2026-12-22	cross-site tracker (Adobe Ads)
+dev	block	sync-tm.everesttech.net	news	tw.news.yahoo.com +2	2026-12-22	cross-site tracker (Adobe Ads)
+dev	block	ps.eyeota.net	news	tw.news.yahoo.com +3	2026-12-22	cross-site tracker (Eyeota)
+dev	block	secure.cdn.fastclick.net	news	www.ltn.com.tw	2026-12-22	ad delivery or bidding
+dev	block	user-sync.fwmrm.net	news	news.tvbs.com.tw +4	2026-12-22	ad network (FreeWheel)
+dev	block	cdn.hadronid.net	news	www.ltn.com.tw	2026-12-22	ad delivery or bidding
+dev	block	id.hadronid.net	news	www.ltn.com.tw	2026-12-22	ad delivery or bidding
+dev	block	t.ssp.hinet.net	news	www.chinatimes.com +4	2026-12-22	ad network (HiNet SSP)
+dev	block	audiencedata.im-apps.net	news	www.chinatimes.com +2	2026-12-22	cross-site tracker (Intimate Merger)
+dev	block	dmp.im-apps.net	news	udn.com +4	2026-12-22	cross-site tracker (Intimate Merger)
+dev	block	sync.im-apps.net	news	www.nownews.com +1	2026-12-22	cross-site tracker (Intimate Merger)
+dev	block	ups.im-apps.net	news	www.ltn.com.tw	2026-12-22	cross-site tracker (Intimate Merger)
+dev	block	c21lg-d.media.net	news	tw.news.yahoo.com	2026-12-22	ad network (Media.net)
+dev	block	contextual.media.net	news	tw.news.yahoo.com	2026-12-22	ad network (Media.net)
+dev	block	cs.media.net	news	news.tvbs.com.tw +3	2026-12-22	ad network (Media.net)
+dev	block	hbx.media.net	news	tw.news.yahoo.com +1	2026-12-22	ad network (Media.net)
+dev	block	prebid.media.net	news	tw.news.yahoo.com +1	2026-12-22	ad network (Media.net)
+dev	block	oxp.mxptint.net	news	tw.news.yahoo.com	2026-12-22	ad delivery or bidding
+dev	block	pmp.mxptint.net	news	tw.news.yahoo.com	2026-12-22	ad delivery or bidding
+dev	block	breaktime-d.openx.net	news	news.tvbs.com.tw +1	2026-12-22	ad network (OpenX)
+dev	block	rtb.openx.net	news	news.tvbs.com.tw +4	2026-12-22	ad network (OpenX)
+dev	block	u.openx.net	news	news.tvbs.com.tw +5	2026-12-22	ad network (OpenX)
+dev	block	udn-usd-d.openx.net	news	udn.com	2026-12-22	ad network (OpenX)
+dev	block	us-u.openx.net	news	tw.news.yahoo.com +3	2026-12-22	ad network (OpenX)
+dev	block	yahoo-bidout-d.openx.net	news	tw.news.yahoo.com	2026-12-22	ad network (OpenX)
+dev	block	oa.openxcdn.net	news	news.tvbs.com.tw +4	2026-12-22	ad network (OpenX)
+dev	block	tracker-shr.ortb.net	news	www.nownews.com	2026-12-22	cross-site ID sync
+dev	block	sync.p7cloud.net	news	tw.news.yahoo.com	2026-12-22	ad delivery or bidding
+dev	block	api.pacplatform.net	news	www.setn.com	2026-12-22	ad network (Pacplatform)
+dev	block	cdn.pacplatform.net	news	www.ltn.com.tw +2	2026-12-22	ad network (Pacplatform)
+dev	block	fei.pro-market.net	news	news.tvbs.com.tw +1	2026-12-22	ad delivery or bidding
+dev	block	us1rtb-user-sync.rapidtag.net	news	tw.news.yahoo.com	2026-12-22	cross-site ID sync
+dev	block	sg.semasio.net	news	tw.news.yahoo.com	2026-12-22	cross-site ID sync
+dev	block	su.semasio.net	news	tw.news.yahoo.com	2026-12-22	cross-site ID sync
+dev	block	uipglob.semasio.net	news	tw.news.yahoo.com	2026-12-22	ad delivery or bidding
+dev	block	s.ad.smaato.net	news	news.tvbs.com.tw +4	2026-12-22	ad network (Smaato)
+dev	block	sid.storygize.net	news	news.tvbs.com.tw +1	2026-12-22	ad delivery or bidding
+dev	block	au.adhacker.online	news	www.nownews.com	2026-12-22	ad network (AdHacker)
+dev	block	power.adhacker.online	blog	www.pixnet.net	2026-12-22	ad network (AdHacker)
+dev	block	prebid.adhacker.online	news	news.tvbs.com.tw	2026-12-22	ad network (AdHacker)
+dev	block	direct.adsrvr.org	news	news.tvbs.com.tw +1	2026-12-22	ad network (The Trade Desk)
+dev	block	match.adsrvr.org	news	news.tvbs.com.tw +5	2026-12-22	ad network (The Trade Desk)
+dev	block	usersync-us.digital-services.solutions	news	www.nownews.com	2026-12-22	cross-site ID sync
+dev	block	sync.ingage.tech	news	news.tvbs.com.tw +2	2026-12-22	ad network (InGage)
+dev	block	live.primis.tech	news	tw.news.yahoo.com +1	2026-12-22	ad delivery or bidding
+dev	block	a.teads.tv	news	news.tvbs.com.tw +2	2026-12-22	ad network (Teads)
+dev	block	pixads.1px.tw	blog	www.pixnet.net	2026-12-22	ad network (PIXNET Ads)
+dev	block	auto-cdn.likr.com.tw	news	www.chinatimes.com +3	2026-12-22	cross-site tracker (LikR)
+dev	block	auto-load-balancer.likr.com.tw	news	www.chinatimes.com +4	2026-12-22	cross-site tracker (LikR)
+dev	block	pv.ltn.com.tw	news	www.ltn.com.tw	2026-12-22	analytics or measurement (LTN Analytics)
+dev	block	pv6.ltn.com.tw	news	www.ltn.com.tw	2026-12-22	analytics or measurement (LTN Analytics)
+dev	block	onead.onevision.com.tw	news	www.ltn.com.tw	2026-12-22	ad network (OneAD)
+dev	block	onead-v6.onevision.com.tw	news	www.ltn.com.tw	2026-12-22	ad network (OneAD)
+dev	block	api.popin.tw	news	www.nownews.com +1	2026-12-22	ad network (popIn)
+dev	allow	botsdk.gamania.chat	news	www.nownews.com	2026-12-22	page content
+dev	allow	edge.gamania.chat	news	www.nownews.com	2026-12-22	site script or API
+dev	allow	sdk.gamania.chat	news	www.nownews.com	2026-12-22	site script or API
+dev	allow	helpdesk.vyin.chat	news	www.nownews.com	2026-12-22	page content
+dev	allow	images.chinatimes.com	news	www.chinatimes.com	2026-12-22	images
+dev	allow	newsletter.chinatimes.com	news	www.chinatimes.com	2026-12-22	site script or API
+dev	allow	static.chinatimes.com	news	www.chinatimes.com	2026-12-22	page content
+dev	allow	www.chinatimes.com	news	www.chinatimes.com	2026-12-22	page content
+dev	allow	cdnjs.cloudflare.com	news	news.tvbs.com.tw +6	2026-12-22	page content
+dev	allow	disqus.com	news	www.chinatimes.com	2026-12-22	page content
+dev	allow	chinatimes-www.disqus.com	news	www.chinatimes.com	2026-12-22	site script or API
+dev	allow	c.disquscdn.com	news	www.chinatimes.com	2026-12-22	site script or API
+dev	allow	m.facebook.com	news	www.nownews.com	2026-12-22	page content
+dev	allow	www.facebook.com	news	udn.com +4	2026-12-22	page content
+dev	allow	accounts.google.com	news	www.chinatimes.com	2026-12-22	site script or API
+dev	allow	apis.google.com	news	www.chinatimes.com +1	2026-12-22	site script or API
+dev	allow	www.google.com	forum	forum.gamer.com.tw +8	2026-12-22	page content
+dev	allow	ajax.googleapis.com	blog	www.pixnet.net	2026-12-22	site script or API
+dev	allow	fonts.googleapis.com	forum	forum.gamer.com.tw +6	2026-12-22	page content
+dev	allow	storage.googleapis.com	news	www.nownews.com +1	2026-12-22	page content
+dev	allow	fonts.gstatic.com	forum	forum.gamer.com.tw +7	2026-12-22	page content
+dev	allow	www.gstatic.com	news	udn.com +4	2026-12-22	site script or API
+dev	allow	www.instagram.com	news	www.chinatimes.com	2026-12-22	site script or API
+dev	allow	code.jquery.com	news	www.chinatimes.com	2026-12-22	site script or API
+dev	allow	attach.mobile01.com	blog	www.pixnet.net	2026-12-22	images
+dev	allow	gcs-static-json-lb.nownews.com	news	www.nownews.com	2026-12-22	site script or API
+dev	allow	media.nownews.com	news	www.nownews.com	2026-12-22	images
+dev	allow	www.nownews.com	news	www.nownews.com	2026-12-22	page content
+dev	allow	attach.setn.com	news	www.setn.com	2026-12-22	site script or API
+dev	allow	www.setn.com	news	www.setn.com	2026-12-22	page content
+dev	allow	www.transparenttextures.com	news	www.ltn.com.tw	2026-12-22	images
+dev	allow	pbs.twimg.com	forum	www.gamer.com.tw	2026-12-22	images
+dev	allow	udn.com	news	udn.com	2026-12-22	page content
+dev	allow	world-assets.viverse.com	news	udn.com +1	2026-12-22	page content
+dev	allow	www.viverse.com	news	udn.com +1	2026-12-22	page content
+dev	allow	explorer-api.walletconnect.com	news	www.chinatimes.com	2026-12-22	site script or API
+dev	allow	verify.walletconnect.com	news	www.chinatimes.com	2026-12-22	page content
+dev	allow	guce.yahoo.com	news	tw.news.yahoo.com	2026-12-22	site script or API
+dev	allow	loc.yahoo.com	news	tw.news.yahoo.com	2026-12-22	site script or API
+dev	allow	tw.news.yahoo.com	news	tw.news.yahoo.com	2026-12-22	page content
+dev	allow	s.yimg.com	news	tw.news.yahoo.com	2026-12-22	page content
+dev	allow	img.youtube.com	news	news.tvbs.com.tw +1	2026-12-22	images
+dev	allow	www.youtube.com	news	www.chinatimes.com +2	2026-12-22	page content
+dev	allow	i.ytimg.com	news	news.tvbs.com.tw +2	2026-12-22	images
+dev	allow	i1.ytimg.com	forum	www.gamer.com.tw	2026-12-22	images
+dev	allow	i3.ytimg.com	news	www.chinatimes.com	2026-12-22	images
+dev	allow	static-cdn.numbersprotocol.io	news	www.chinatimes.com	2026-12-22	site script or API
+dev	allow	cdn.plyr.io	news	udn.com	2026-12-22	page content
+dev	allow	cdn.protico.io	news	www.chinatimes.com	2026-12-22	page content
+dev	allow	client.protico.io	news	www.chinatimes.com	2026-12-22	site script or API
+dev	allow	main.protico.io	news	www.chinatimes.com	2026-12-22	page content
+dev	allow	connect.facebook.net	news	udn.com +4	2026-12-22	site script or API
+dev	allow	scontent-iad3-1.xx.fbcdn.net	news	www.ltn.com.tw	2026-12-22	images
+dev	allow	scontent-iad3-2.xx.fbcdn.net	news	www.ltn.com.tw	2026-12-22	images
+dev	allow	scontent-iad6-1.xx.fbcdn.net	news	www.ltn.com.tw	2026-12-22	images
+dev	allow	static.xx.fbcdn.net	news	www.ltn.com.tw	2026-12-22	page content
+dev	allow	cdn.jsdelivr.net	news	news.tvbs.com.tw +6	2026-12-22	site script or API
+dev	allow	www.pixnet.net	blog	www.pixnet.net	2026-12-22	page content
+dev	allow	pimg.1px.tw	blog	www.pixnet.net	2026-12-22	images
+dev	allow	s3.1px.tw	blog	www.pixnet.net	2026-12-22	images
+dev	allow	static.1px.tw	blog	www.pixnet.net	2026-12-22	page content
+dev	allow	avatar2.bahamut.com.tw	forum	forum.gamer.com.tw	2026-12-22	images
+dev	allow	i2.bahamut.com.tw	forum	forum.gamer.com.tw +1	2026-12-22	page content
+dev	allow	p2.bahamut.com.tw	forum	forum.gamer.com.tw +1	2026-12-22	images
+dev	allow	truth.bahamut.com.tw	forum	www.gamer.com.tw	2026-12-22	images
+dev	allow	api.gamer.com.tw	forum	forum.gamer.com.tw +1	2026-12-22	site script or API
+dev	allow	forum.gamer.com.tw	forum	forum.gamer.com.tw	2026-12-22	page content
+dev	allow	www.gamer.com.tw	forum	www.gamer.com.tw	2026-12-22	page content
+dev	allow	cache.ltn.com.tw	news	www.ltn.com.tw	2026-12-22	page content
+dev	allow	comments.ltn.com.tw	news	www.ltn.com.tw	2026-12-22	page content
+dev	allow	ec.ltn.com.tw	news	www.ltn.com.tw	2026-12-22	page content
+dev	allow	gcp-data-api.ltn.com.tw	news	www.ltn.com.tw	2026-12-22	site script or API
+dev	allow	img.ltn.com.tw	news	www.ltn.com.tw	2026-12-22	images
+dev	allow	news.ltn.com.tw	news	www.ltn.com.tw	2026-12-22	images
+dev	allow	www.ltn.com.tw	news	www.ltn.com.tw	2026-12-22	page content
+dev	allow	news.tvbs.com.tw	news	news.tvbs.com.tw	2026-12-22	page content
+dev	allow	news-images.tvbs.com.tw	news	news.tvbs.com.tw	2026-12-22	images
+dev	allow	j.udn.com.tw	news	udn.com	2026-12-22	images
+dev	allow	p.udn.com.tw	news	udn.com	2026-12-22	site script or API
+dev	allow	pgw.udn.com.tw	news	udn.com	2026-12-22	images
+dev	allow	s.udn.com.tw	news	udn.com	2026-12-22	page content
+dev	undecided	mpc2-prod-29-is5qnl632q-uc.a.run.app	news	udn.com	2026-12-22	shared cloud or CDN name
+dev	undecided	ad-ctv-api-218521628840.asia-east1.run.app	news	news.tvbs.com.tw	2026-12-22	shared cloud or CDN name
+dev	undecided	api-survey.pulse.lab.tvbs.app	news	news.tvbs.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	assets.pulse.lab.tvbs.app	news	news.tvbs.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	w2-c9dea2a81a9e4d3c963d5887958afeb5.ecs.eu-west-1.on.aws	news	www.setn.com	2026-12-22	shared cloud or CDN name
+dev	undecided	rumcdn.geoedge.be	news	www.chinatimes.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	wrappers.geoedge.be	news	www.chinatimes.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	firehose.ap-southeast-1.amazonaws.com	news	www.ltn.com.tw +3	2026-12-22	shared cloud or CDN name
+dev	undecided	udn-hybrid-rec-dot-ddd-model-gap.df.r.appspot.com	news	udn.com	2026-12-22	shared cloud or CDN name
+dev	undecided	c.betrad.com	news	udn.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	c.bing.com	news	news.tvbs.com.tw +3	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	askmysite.chinatimes.com	news	www.chinatimes.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	file.chinatimes.com	news	www.chinatimes.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	iqr.chinatimes.com	news	www.chinatimes.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	code.createjs.com	news	udn.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	referrer.disqus.com	news	www.chinatimes.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	s.disquscdn.com	news	www.chinatimes.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	c.evidon.com	news	udn.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	example.com	news	www.nownews.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	api-landpage.data.gamania.com	news	www.nownews.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	pixel.gliacloud.com	news	udn.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	player.gliacloud.com	news	udn.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	gnetwork.gliastudios.com	news	udn.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	shop.gliastudios.com	news	udn.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	shopping-guide.gliastudios.com	news	udn.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	signal-snacks.gliastudios.com	news	udn.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	static-pixel.gliastudios.com	news	udn.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	ampcid.google.com	news	www.chinatimes.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	clients1.google.com	forum	www.gamer.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	cse.google.com	forum	www.gamer.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	jnn-pa.googleapis.com	news	www.chinatimes.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	csi.gstatic.com	news	www.ltn.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	gvt1.com	news	www.ltn.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	redirector.gvt1.com	news	www.ltn.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	consent.cmp.oath.com	news	tw.news.yahoo.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	pixel.omnisegment.com	news	www.ltn.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	objectstorage.ap-tokyo-1.oraclecloud.com	news	www.chinatimes.com +4	2026-12-22	shared cloud or CDN name
+dev	undecided	ubas.setn.com	news	www.setn.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	www.temu.com	news	tw.news.yahoo.com +1	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	misc.udn.com	news	udn.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	ph.viverse.com	news	udn.com +1	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	geo.yahoo.com	news	tw.news.yahoo.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	nexus-gateway-prod.media.yahoo.com	news	tw.news.yahoo.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	udc.yahoo.com	news	tw.news.yahoo.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	sdk.gamania.dev	news	www.nownews.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	i.clean.gg	news	tw.news.yahoo.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	launchpad.privacymanager.io	news	www.chinatimes.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	launchpad-wrapper.privacymanager.io	news	www.chinatimes.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	o4509291793547264.ingest.us.sentry.io	news	news.tvbs.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	cdn.logly.co.jp	news	www.setn.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	nt.compass-fit.jp	news	www.nownews.com +1	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	gixel.gnetwork.me	news	news.tvbs.com.tw +1	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	cdn.confiant-integrations.net	news	www.ltn.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	d.line-scdn.net	news	udn.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	cora.tvbs.com.tw	news	news.tvbs.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	cora-asset.tvbs.com.tw	news	news.tvbs.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	sdk.tvbs.com.tw	news	news.tvbs.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	tagging.tvbs.com.tw	news	news.tvbs.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	auto-load-balancer.likr.tw	news	www.chinatimes.com +4	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	avivid.likr.tw	news	www.chinatimes.com +4	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+dev	undecided	avividone.likr.tw	news	www.chinatimes.com +4	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+normal	block	ib.adnxs.com	shopping	24h.pchome.com.tw	2026-12-22	ad network (Xandr / AppNexus)
+normal	block	static.ads-twitter.com	shopping	shopee.tw	2026-12-22	ad network (X / Twitter Ads)
+normal	block	static.cloudflareinsights.com	forum	www.ptt.cc	2026-12-22	analytics or measurement (Cloudflare Web Analytics)
+normal	block	asia.creativecdn.com	shopping	24h.pchome.com.tw	2026-12-22	ad network (RTB House)
+normal	block	sin46.creativecdn.com	shopping	24h.pchome.com.tw	2026-12-22	ad network (RTB House)
+normal	block	tags.creativecdn.com	shopping	24h.pchome.com.tw	2026-12-22	ad network (RTB House)
+normal	block	widget.as.criteo.com	shopping	24h.pchome.com.tw	2026-12-22	ad network (Criteo)
+normal	block	dynamic.criteo.com	shopping	24h.pchome.com.tw	2026-12-22	ad network (Criteo)
+normal	block	gum.criteo.com	shopping	24h.pchome.com.tw	2026-12-22	ad network (Criteo)
+normal	block	sslwidget.criteo.com	shopping	24h.pchome.com.tw	2026-12-22	ad network (Criteo)
+normal	block	adservice.google.com	shopping	shopee.tw	2026-12-22	ad network (Google Ads)
+normal	block	analytics.google.com	shopping	24h.pchome.com.tw +7	2026-12-22	analytics or measurement (Google Analytics)
+normal	block	www.google-analytics.com	shopping	24h.pchome.com.tw +5	2026-12-22	analytics or measurement (Google Analytics)
+normal	block	www.googleadservices.com	payment	www.jkopay.com	2026-12-22	ad network (Google Ads)
+normal	block	www.googletagmanager.com	shopping	24h.pchome.com.tw +8	2026-12-22	analytics or measurement (Google Tag Manager)
+normal	block	browser.events.data.microsoft.com	login	login.live.com	2026-12-22	analytics or measurement (Microsoft Telemetry)
+normal	block	api-js.mixpanel.com	payment	www.jkopay.com	2026-12-22	analytics or measurement (Mixpanel)
+normal	block	js-agent.newrelic.com	payment	www.ecpay.com.tw	2026-12-22	analytics or measurement (New Relic)
+normal	block	analytics.twitter.com	shopping	shopee.tw	2026-12-22	analytics or measurement (X / Twitter Analytics)
+normal	block	dmp.tenmax.io	shopping	24h.pchome.com.tw	2026-12-22	ad network (TenMax)
+normal	block	tr.line.me	shopping	24h.pchome.com.tw +1	2026-12-22	analytics or measurement (LINE Analytics)
+normal	block	b.clarity.ms	weather	www.cwa.gov.tw	2026-12-22	analytics or measurement (Microsoft Clarity)
+normal	block	c.clarity.ms	weather	www.cwa.gov.tw +1	2026-12-22	analytics or measurement (Microsoft Clarity)
+normal	block	scripts.clarity.ms	weather	www.cwa.gov.tw +1	2026-12-22	analytics or measurement (Microsoft Clarity)
+normal	block	t.clarity.ms	payment	www.ecpay.com.tw	2026-12-22	analytics or measurement (Microsoft Clarity)
+normal	block	www.clarity.ms	weather	www.cwa.gov.tw +1	2026-12-22	analytics or measurement (Microsoft Clarity)
+normal	block	ad.doubleclick.net	shopping	24h.pchome.com.tw +5	2026-12-22	ad network (Google AdMob)
+normal	block	13499581.fls.doubleclick.net	shopping	shopee.tw	2026-12-22	ad network (Google AdMob)
+normal	block	googleads.g.doubleclick.net	weather	www.cwa.gov.tw +1	2026-12-22	ad network (Google AdMob)
+normal	block	stats.g.doubleclick.net	shopping	24h.pchome.com.tw +7	2026-12-22	ad network (Google AdMob)
+normal	block	static.doubleclick.net	weather	www.cwa.gov.tw	2026-12-22	ad network (Google AdMob)
+normal	block	bam.nr-data.net	payment	www.ecpay.com.tw	2026-12-22	analytics or measurement (New Relic)
+normal	allow	images.ptt.cc	forum	www.ptt.cc	2026-12-22	page content
+normal	allow	www.ptt.cc	forum	www.ptt.cc	2026-12-22	page content
+normal	allow	t.co	shopping	shopee.tw	2026-12-22	images
+normal	allow	oneid.addcn.com	housing	www.591.com.tw	2026-12-22	page content
+normal	allow	appleid.apple.com	login	not captured	2026-12-22	known service host, added by hand
+normal	allow	ms-sso.copilot.com	login	login.live.com	2026-12-22	site script or API
+normal	allow	seal.digicert.com	shopping	24h.pchome.com.tw	2026-12-22	site script or API
+normal	allow	facebook.com	login	www.facebook.com	2026-12-22	images
+normal	allow	graph.facebook.com	login	not captured	2026-12-22	known service host, added by hand
+normal	allow	m.facebook.com	login	www.facebook.com	2026-12-22	page content
+normal	allow	www.facebook.com	shopping	24h.pchome.com.tw +3	2026-12-22	page content
+normal	allow	content.garena.com	shopping	shopee.tw	2026-12-22	site script or API
+normal	allow	github.com	login	github.com	2026-12-22	page content
+normal	allow	github.githubassets.com	login	github.com	2026-12-22	page content
+normal	allow	accounts.google.com	login	accounts.google.com	2026-12-22	page content
+normal	allow	android.clients.google.com	games	not captured	2026-12-22	known service host, added by hand
+normal	allow	mtalk.google.com	push	not captured	2026-12-22	known service host, added by hand
+normal	allow	pay.google.com	payment	not captured	2026-12-22	known service host, added by hand
+normal	allow	www.google.com	shopping	24h.pchome.com.tw +7	2026-12-22	site script or API
+normal	allow	ajax.googleapis.com	forum	www.ptt.cc	2026-12-22	site script or API
+normal	allow	fcm.googleapis.com	push	not captured	2026-12-22	known service host, added by hand
+normal	allow	fcmtoken.googleapis.com	push	not captured	2026-12-22	known service host, added by hand
+normal	allow	fonts.googleapis.com	forum	www.ptt.cc +1	2026-12-22	page content
+normal	allow	oauth2.googleapis.com	login	not captured	2026-12-22	known service host, added by hand
+normal	allow	play.googleapis.com	games	not captured	2026-12-22	known service host, added by hand
+normal	allow	playgateway-pa.googleapis.com	games	not captured	2026-12-22	known service host, added by hand
+normal	allow	storage.googleapis.com	shopping	shopee.tw	2026-12-22	site script or API
+normal	allow	fonts.gstatic.com	login	accounts.google.com +3	2026-12-22	page content
+normal	allow	www.gstatic.com	login	accounts.google.com	2026-12-22	site script or API
+normal	allow	www.jkopay.com	payment	www.jkopay.com	2026-12-22	page content
+normal	allow	login.live.com	login	login.live.com	2026-12-22	page content
+normal	allow	ms-sso.copilot.microsoft.com	login	login.live.com	2026-12-22	site script or API
+normal	allow	www.mobile01.com	forum	not captured	2026-12-22	known service host, added by hand
+normal	allow	core.newebpay.com	payment	not captured	2026-12-22	known service host, added by hand
+normal	allow	deo.shopeemobile.com	shopping	shopee.tw	2026-12-22	page content
+normal	allow	api.steampowered.com	games	not captured	2026-12-22	known service host, added by hand
+normal	allow	store.steampowered.com	games	store.steampowered.com	2026-12-22	page content
+normal	allow	cdn.akamai.steamstatic.com	games	store.steampowered.com	2026-12-22	images
+normal	allow	shared.akamai.steamstatic.com	games	store.steampowered.com	2026-12-22	images
+normal	allow	store.akamai.steamstatic.com	games	store.steampowered.com	2026-12-22	page content
+normal	allow	down-tw.img.susercontent.com	shopping	shopee.tw	2026-12-22	images
+normal	allow	js.tappaysdk.com	payment	not captured	2026-12-22	known service host, added by hand
+normal	allow	prod.tappaysdk.com	payment	not captured	2026-12-22	known service host, added by hand
+normal	allow	unpkg.com	payment	www.jkopay.com	2026-12-22	page content
+normal	allow	accounts.youtube.com	login	accounts.google.com	2026-12-22	page content
+normal	allow	m.youtube.com	weather	www.cwa.gov.tw	2026-12-22	site script or API
+normal	allow	www.youtube.com	weather	www.cwa.gov.tw	2026-12-22	page content
+normal	allow	i.ytimg.com	weather	www.cwa.gov.tw	2026-12-22	images
+normal	allow	api-cdn.mypurecloud.jp	payment	www.ecpay.com.tw	2026-12-22	site script or API
+normal	allow	apps.mypurecloud.jp	payment	www.ecpay.com.tw	2026-12-22	page content
+normal	allow	gd2.line.naver.jp	line	not captured	2026-12-22	known service host, added by hand
+normal	allow	access.line.me	login	access.line.me	2026-12-22	page content
+normal	allow	api.line.me	line	not captured	2026-12-22	known service host, added by hand
+normal	allow	api-pay.line.me	payment	not captured	2026-12-22	known service host, added by hand
+normal	allow	liff.line.me	line	not captured	2026-12-22	known service host, added by hand
+normal	allow	www.ettoday.net	forum	not captured	2026-12-22	known service host, added by hand
+normal	allow	connect.facebook.net	shopping	24h.pchome.com.tw +3	2026-12-22	site script or API
+normal	allow	scontent.xx.fbcdn.net	login	www.facebook.com	2026-12-22	images
+normal	allow	static.xx.fbcdn.net	login	www.facebook.com	2026-12-22	images
+normal	allow	z-m-static.xx.fbcdn.net	login	www.facebook.com	2026-12-22	page content
+normal	allow	static-cdn.jtvnw.net	games	www.twitch.tv	2026-12-22	images
+normal	allow	obs.line-scdn.net	line	not captured	2026-12-22	known service host, added by hand
+normal	allow	static.line-scdn.net	login	access.line.me	2026-12-22	page content
+normal	allow	logincdn.msauth.net	login	login.live.com	2026-12-22	site script or API
+normal	allow	k.twitchcdn.net	games	www.twitch.tv	2026-12-22	page content
+normal	allow	assets.twitch.tv	games	www.twitch.tv	2026-12-22	page content
+normal	allow	gql.twitch.tv	games	www.twitch.tv	2026-12-22	site script or API
+normal	allow	m.twitch.tv	games	www.twitch.tv	2026-12-22	page content
+normal	allow	www.twitch.tv	games	www.twitch.tv	2026-12-22	page content
+normal	allow	api.591.com.tw	housing	www.591.com.tw	2026-12-22	site script or API
+normal	allow	bff-business.591.com.tw	housing	www.591.com.tw	2026-12-22	site script or API
+normal	allow	bff-house.591.com.tw	housing	www.591.com.tw	2026-12-22	site script or API
+normal	allow	bff-market.591.com.tw	housing	www.591.com.tw	2026-12-22	site script or API
+normal	allow	bff-newhouse.591.com.tw	housing	www.591.com.tw	2026-12-22	site script or API
+normal	allow	bff-user.591.com.tw	housing	www.591.com.tw	2026-12-22	site script or API
+normal	allow	img1.591.com.tw	housing	www.591.com.tw	2026-12-22	images
+normal	allow	img2.591.com.tw	housing	www.591.com.tw	2026-12-22	images
+normal	allow	m.591.com.tw	housing	www.591.com.tw	2026-12-22	page content
+normal	allow	s.591.com.tw	housing	www.591.com.tw	2026-12-22	page content
+normal	allow	www.591.com.tw	housing	www.591.com.tw	2026-12-22	page content
+normal	allow	im1.book.com.tw	shopping	www.books.com.tw	2026-12-22	images
+normal	allow	im2.book.com.tw	shopping	www.books.com.tw	2026-12-22	images
+normal	allow	jci.book.com.tw	shopping	www.books.com.tw	2026-12-22	page content
+normal	allow	jci1.book.com.tw	shopping	www.books.com.tw	2026-12-22	page content
+normal	allow	addons.books.com.tw	shopping	www.books.com.tw	2026-12-22	images
+normal	allow	okapi.books.com.tw	shopping	www.books.com.tw	2026-12-22	images
+normal	allow	www.books.com.tw	shopping	www.books.com.tw	2026-12-22	page content
+normal	allow	payment.ecpay.com.tw	payment	not captured	2026-12-22	known service host, added by hand
+normal	allow	www.ecpay.com.tw	payment	www.ecpay.com.tw	2026-12-22	page content
+normal	allow	img.jkos.com.tw	payment	www.jkopay.com	2026-12-22	images
+normal	allow	24h.pchome.com.tw	shopping	24h.pchome.com.tw	2026-12-22	page content
+normal	allow	assets.pchome.com.tw	shopping	24h.pchome.com.tw	2026-12-22	page content
+normal	allow	ecapi.pchome.com.tw	shopping	24h.pchome.com.tw	2026-12-22	site script or API
+normal	allow	ecapi-cdn.pchome.com.tw	shopping	24h.pchome.com.tw	2026-12-22	site script or API
+normal	allow	ecssl-cart.pchome.com.tw	shopping	24h.pchome.com.tw	2026-12-22	site script or API
+normal	allow	img.pchome.com.tw	shopping	24h.pchome.com.tw	2026-12-22	images
+normal	allow	www.thsrc.com.tw	travel	www.thsrc.com.tw	2026-12-22	page content
+normal	allow	www.dcard.tw	forum	not captured	2026-12-22	known service host, added by hand
+normal	allow	cs-a.ecimg.tw	shopping	24h.pchome.com.tw	2026-12-22	images
+normal	allow	fs-a.ecimg.tw	shopping	24h.pchome.com.tw	2026-12-22	images
+normal	allow	fs-d.ecimg.tw	shopping	24h.pchome.com.tw	2026-12-22	page content
+normal	allow	fs-e.ecimg.tw	shopping	24h.pchome.com.tw	2026-12-22	page content
+normal	allow	fs-f.ecimg.tw	shopping	24h.pchome.com.tw	2026-12-22	page content
+normal	allow	www.cwa.gov.tw	weather	www.cwa.gov.tw	2026-12-22	page content
+normal	allow	www.post.gov.tw	government	www.post.gov.tw	2026-12-22	page content
+normal	allow	static-cdn.pchome.tw	shopping	24h.pchome.com.tw	2026-12-22	site script or API
+normal	allow	libs.pcloud.tw	shopping	24h.pchome.com.tw	2026-12-22	site script or API
+normal	allow	shopee.tw	shopping	shopee.tw	2026-12-22	page content
+normal	undecided	c.bing.com	weather	www.cwa.gov.tw +1	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+normal	undecided	collector.github.com	login	github.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+normal	undecided	play.google.com	login	accounts.google.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+normal	undecided	jnn-pa.googleapis.com	weather	www.cwa.gov.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+normal	undecided	fpt.live.com	login	login.live.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+normal	undecided	df.cfp.microsoft.com	login	login.live.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+normal	undecided	secreporter.susercontent.com	shopping	shopee.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+normal	undecided	pchome24h.api.useinsider.com	shopping	24h.pchome.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+normal	undecided	acef2260.akstat.io	payment	www.ecpay.com.tw	2026-12-22	shared cloud or CDN name
+normal	undecided	api2.branch.io	games	www.twitch.tv	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+normal	undecided	reporting.cdndex.io	games	www.twitch.tv	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+normal	undecided	app.link	games	www.twitch.tv	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+normal	undecided	akamaihd.net	payment	www.ecpay.com.tw	2026-12-22	shared cloud or CDN name
+normal	undecided	tag.flvcdn.net	shopping	24h.pchome.com.tw +1	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+normal	undecided	c.go-mpulse.net	payment	www.ecpay.com.tw	2026-12-22	shared cloud or CDN name
+normal	undecided	s.go-mpulse.net	payment	www.ecpay.com.tw	2026-12-22	shared cloud or CDN name
+normal	undecided	d.line-scdn.net	shopping	24h.pchome.com.tw +3	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+normal	undecided	spade.twitch.tv	games	www.twitch.tv	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+normal	undecided	hp3.591.com.tw	housing	www.591.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+normal	undecided	union.591.com.tw	housing	www.591.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+normal	undecided	mercury.books.com.tw	shopping	www.books.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+normal	undecided	engage.pchome.com.tw	shopping	24h.pchome.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+normal	undecided	eventapi.pchome.com.tw	shopping	24h.pchome.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+normal	undecided	ecdmp.pchome.tw	shopping	24h.pchome.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+normal	undecided	sspap.pchome.tw	shopping	24h.pchome.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+normal	undecided	apid.pcloud.tw	shopping	24h.pchome.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+normal	undecided	df.infra.shopee.tw	shopping	shopee.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+normal	undecided	ubta.tracking.shopee.tw	shopping	shopee.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	block	api.popin.cc	news	news.ebc.net.tw +1	2026-12-22	ad network (popIn)
+holdout	block	imageaws.popin.cc	news	www.ctwant.com	2026-12-22	ad network (popIn)
+holdout	block	inrecsys.popin.cc	news	www.ctwant.com	2026-12-22	ad network (popIn)
+holdout	block	log.popin.cc	news	news.ebc.net.tw +1	2026-12-22	ad network (popIn)
+holdout	block	r.popin.cc	news	news.ebc.net.tw +1	2026-12-22	ad network (popIn)
+holdout	block	trace.popin.cc	news	www.ctwant.com	2026-12-22	ad network (popIn)
+holdout	block	tw.popin.cc	news	news.ebc.net.tw +1	2026-12-22	ad network (popIn)
+holdout	block	cdn.delivrfy.cloud	news	health.udn.com +2	2026-12-22	cross-site tracker (Delivrfy)
+holdout	block	ad.tagtoo.co	news	news.ebc.net.tw	2026-12-22	cross-site tracker (Tagtoo)
+holdout	block	ecs.tagtoo.co	news	news.ebc.net.tw	2026-12-22	cross-site tracker (Tagtoo)
+holdout	block	uec.tagtoo.co	news	news.ebc.net.tw	2026-12-22	cross-site tracker (Tagtoo)
+holdout	block	eb2.3lift.com	news	health.udn.com +2	2026-12-22	ad network (TripleLift)
+holdout	block	rt.ad-score.com	news	www.cna.com.tw	2026-12-22	cross-site tracker (AdScore)
+holdout	block	ib.adnxs.com	news	health.udn.com +5	2026-12-22	ad network (Xandr / AppNexus)
+holdout	block	secure.adnxs.com	news	www.bnext.com.tw	2026-12-22	ad network (Xandr / AppNexus)
+holdout	block	d.adroll.com	news	health.udn.com	2026-12-22	ad network (AdRoll)
+holdout	block	pixel.advertising.com	news	health.udn.com	2026-12-22	ad network (Yahoo Ads)
+holdout	block	auto-cdn.advividnetwork.com	news	news.ebc.net.tw +1	2026-12-22	cross-site tracker (LikR)
+holdout	block	auto-satellite.advividnetwork.com	news	news.ebc.net.tw +1	2026-12-22	cross-site tracker (LikR)
+holdout	block	rhea-cache.advividnetwork.com	news	news.ebc.net.tw +1	2026-12-22	cross-site tracker (LikR)
+holdout	block	aa.agkn.com	news	health.udn.com	2026-12-22	cross-site tracker (Neustar)
+holdout	block	d.agkn.com	news	health.udn.com	2026-12-22	cross-site tracker (Neustar)
+holdout	block	aax-eu.amazon-adsystem.com	news	www.businesstoday.com.tw	2026-12-22	ad network (Amazon Ads)
+holdout	block	s.amazon-adsystem.com	news	www.businesstoday.com.tw	2026-12-22	ad network (Amazon Ads)
+holdout	block	amgs5.com	news	health.udn.com	2026-12-22	ad network (ChinaTimes Ads)
+holdout	block	sync.aniview.com	news	health.udn.com	2026-12-22	ad network (Aniview)
+holdout	block	anymind360.com	news	www.businesstoday.com.tw	2026-12-22	ad delivery or bidding
+holdout	block	sync.bfmio.com	news	health.udn.com	2026-12-22	ad network (Beachfront)
+holdout	block	pcs.ssp.cadent.com	news	health.udn.com	2026-12-22	ad delivery or bidding
+holdout	block	dsum-sec.casalemedia.com	news	health.udn.com +2	2026-12-22	ad network (Index Exchange)
+holdout	block	ssum-sec.casalemedia.com	news	health.udn.com	2026-12-22	ad network (Index Exchange)
+holdout	block	as.ck-ie.com	news	health.udn.com	2026-12-22	tracking or ad measurement
+holdout	block	static.cloudflareinsights.com	news	news.ebc.net.tw +1	2026-12-22	analytics or measurement (Cloudflare Web Analytics)
+holdout	block	bh.contextweb.com	news	health.udn.com +1	2026-12-22	ad network (PulsePoint)
+holdout	block	csync.copper6.com	news	health.udn.com	2026-12-22	ad network (Copper6)
+holdout	block	creativecdn.com	news	health.udn.com	2026-12-22	ad network (RTB House)
+holdout	block	invstatic101.creativecdn.com	news	health.udn.com +3	2026-12-22	ad network (RTB House)
+holdout	block	bidder.criteo.com	news	health.udn.com	2026-12-22	ad network (Criteo)
+holdout	block	dis.criteo.com	news	health.udn.com	2026-12-22	ad network (Criteo)
+holdout	block	gum.criteo.com	news	health.udn.com +5	2026-12-22	ad network (Criteo)
+holdout	block	ssp-sync.criteo.com	news	health.udn.com	2026-12-22	ad network (Criteo)
+holdout	block	match.deepintent.com	news	health.udn.com	2026-12-22	cross-site tracker (DeepIntent)
+holdout	block	cdn.doubleverify.com	news	health.udn.com	2026-12-22	cross-site tracker (DoubleVerify)
+holdout	block	rtb0.doubleverify.com	news	health.udn.com	2026-12-22	cross-site tracker (DoubleVerify)
+holdout	block	tps.doubleverify.com	news	health.udn.com	2026-12-22	cross-site tracker (DoubleVerify)
+holdout	block	tps-dn-ue1.doubleverify.com	news	health.udn.com	2026-12-22	cross-site tracker (DoubleVerify)
+holdout	block	tracenep.exchbid.com	news	health.udn.com	2026-12-22	cross-site ID sync
+holdout	block	loadm.exelator.com	news	health.udn.com	2026-12-22	cross-site tracker (Nielsen)
+holdout	block	js.genieessp.com	news	health.udn.com	2026-12-22	ad network (Geniee)
+holdout	block	adservice.google.com	news	news.ebc.net.tw +1	2026-12-22	ad network (Google Ads)
+holdout	block	analytics.google.com	news	health.udn.com +7	2026-12-22	analytics or measurement (Google Analytics)
+holdout	block	fundingchoicesmessages.google.com	news	health.udn.com +8	2026-12-22	ad network (Google Ads)
+holdout	block	www.google-analytics.com	news	news.ebc.net.tw +3	2026-12-22	analytics or measurement (Google Analytics)
+holdout	block	www.googleadservices.com	news	www.businesstoday.com.tw	2026-12-22	ad network (Google Ads)
+holdout	block	ade.googlesyndication.com	news	www.storm.mg	2026-12-22	ad network (Google AdMob)
+holdout	block	pagead2.googlesyndication.com	news	health.udn.com +7	2026-12-22	ad network (Google AdMob)
+holdout	block	safeframe.googlesyndication.com	news	health.udn.com +8	2026-12-22	ad network (Google AdMob)
+holdout	block	tpc.googlesyndication.com	news	health.udn.com +6	2026-12-22	ad network (Google AdMob)
+holdout	block	www.googletagmanager.com	news	health.udn.com +8	2026-12-22	analytics or measurement (Google Tag Manager)
+holdout	block	www.googletagservices.com	news	health.udn.com +2	2026-12-22	ad network (Google AdMob)
+holdout	block	ad-specs.guoshipartners.com	news	www.businesstoday.com.tw	2026-12-22	ad network (OneAD)
+holdout	block	script.hotjar.com	news	www.bnext.com.tw	2026-12-22	analytics or measurement (Hotjar)
+holdout	block	static.hotjar.com	news	www.bnext.com.tw	2026-12-22	analytics or measurement (Hotjar)
+holdout	block	id5-sync.com	news	health.udn.com +2	2026-12-22	cross-site tracker (ID5)
+holdout	block	sync.inmobi.com	news	health.udn.com	2026-12-22	ad network (InMobi)
+holdout	block	sync.intentiq.com	news	www.businesstoday.com.tw	2026-12-22	ad delivery or bidding
+holdout	block	sync.ipredictive.com	news	www.businesstoday.com.tw	2026-12-22	ad network (Adelphic)
+holdout	block	act.ds.kakao.com	news	health.udn.com +2	2026-12-22	ad network (Kakao Ads)
+holdout	block	i.liadm.com	news	health.udn.com	2026-12-22	cross-site tracker (LiveIntent)
+holdout	block	i6.liadm.com	news	health.udn.com	2026-12-22	cross-site tracker (LiveIntent)
+holdout	block	ce.lijit.com	news	www.businesstoday.com.tw	2026-12-22	ad network (Sovrn)
+holdout	block	px.ads.linkedin.com	news	health.udn.com +2	2026-12-22	ad network (LinkedIn Ads)
+holdout	block	rtb.mfadsrvr.com	news	health.udn.com	2026-12-22	ad network (MediaForce)
+holdout	block	ml314.com	news	health.udn.com	2026-12-22	cross-site tracker (Bombora)
+holdout	block	odr.mookie1.com	news	health.udn.com	2026-12-22	cross-site tracker (Mookie)
+holdout	block	cm.nhnace.com	news	health.udn.com +2	2026-12-22	ad network (NHN ACE)
+holdout	block	pixel.onaudience.com	news	health.udn.com	2026-12-22	cross-site tracker (OnAudience)
+holdout	block	t.adx.opera.com	news	health.udn.com	2026-12-22	ad network (Opera Ads)
+holdout	block	b1sync.outbrain.com	news	health.udn.com	2026-12-22	ad network (Outbrain)
+holdout	block	pippio.com	news	health.udn.com	2026-12-22	cross-site tracker (LiveRamp)
+holdout	block	jadserve.postrelease.com	news	health.udn.com	2026-12-22	ad network (Nativo)
+holdout	block	ads.pubmatic.com	news	health.udn.com	2026-12-22	ad network (PubMatic)
+holdout	block	image2.pubmatic.com	news	health.udn.com +1	2026-12-22	ad network (PubMatic)
+holdout	block	image4.pubmatic.com	news	www.businesstoday.com.tw	2026-12-22	ad network (PubMatic)
+holdout	block	image8.pubmatic.com	news	health.udn.com +1	2026-12-22	ad network (PubMatic)
+holdout	block	cms.quantserve.com	news	health.udn.com	2026-12-22	cross-site tracker (Quantcast)
+holdout	block	tag.researchnow.com	news	health.udn.com	2026-12-22	tracking or ad measurement
+holdout	block	crs.rixbeedesk.com	news	news.ebc.net.tw +1	2026-12-22	ad delivery or bidding
+holdout	block	global.trk-adv.rixbeedesk.com	news	news.ebc.net.tw +1	2026-12-22	ad delivery or bidding
+holdout	block	static.rixengine.com	news	www.ctwant.com	2026-12-22	ad delivery or bidding
+holdout	block	boardciel.svr.rixengine.com	news	www.ctwant.com	2026-12-22	ad delivery or bidding
+holdout	block	id.rlcdn.com	news	health.udn.com +1	2026-12-22	cross-site tracker (LiveRamp)
+holdout	block	idsync.rlcdn.com	news	health.udn.com	2026-12-22	cross-site tracker (LiveRamp)
+holdout	block	esp.rtbhouse.com	news	health.udn.com +1	2026-12-22	ad delivery or bidding
+holdout	block	trace.us.rtbwise.com	news	health.udn.com	2026-12-22	ad network (RTBWise)
+holdout	block	eus.rubiconproject.com	news	www.businesstoday.com.tw	2026-12-22	ad network (Magnite / Rubicon)
+holdout	block	fastlane.rubiconproject.com	news	health.udn.com +1	2026-12-22	ad network (Magnite / Rubicon)
+holdout	block	pixel.rubiconproject.com	news	health.udn.com +3	2026-12-22	ad network (Magnite / Rubicon)
+holdout	block	pixel-apac.rubiconproject.com	news	www.businesstoday.com.tw	2026-12-22	ad network (Magnite / Rubicon)
+holdout	block	secure-assets.rubiconproject.com	news	www.businesstoday.com.tw	2026-12-22	ad network (Magnite / Rubicon)
+holdout	block	token.rubiconproject.com	news	www.businesstoday.com.tw	2026-12-22	ad network (Magnite / Rubicon)
+holdout	block	sb.scorecardresearch.com	news	health.udn.com +5	2026-12-22	cross-site tracker (Comscore)
+holdout	block	prebid.scupio.com	news	health.udn.com	2026-12-22	ad network (Scupio)
+holdout	block	pixel-sync.sitescout.com	news	health.udn.com	2026-12-22	ad network (SiteScout)
+holdout	block	rtb-csync.smartadserver.com	news	health.udn.com +2	2026-12-22	ad network (Equativ / Smart)
+holdout	block	ssbsync.smartadserver.com	news	health.udn.com	2026-12-22	ad network (Equativ / Smart)
+holdout	block	sp-gn.com	news	health.udn.com	2026-12-22	ad delivery or bidding
+holdout	block	sync.srv.stackadapt.com	news	health.udn.com	2026-12-22	ad network (StackAdapt)
+holdout	block	display.bidder.taboola.com	news	www.bnext.com.tw	2026-12-22	ad network (Taboola)
+holdout	block	cdn.taboola.com	news	health.udn.com +2	2026-12-22	ad network (Taboola)
+holdout	block	cds.taboola.com	news	health.udn.com	2026-12-22	ad network (Taboola)
+holdout	block	images.taboola.com	news	health.udn.com +1	2026-12-22	ad network (Taboola)
+holdout	block	la-trc-events.taboola.com	news	health.udn.com +2	2026-12-22	ad network (Taboola)
+holdout	block	match.taboola.com	news	health.udn.com	2026-12-22	ad network (Taboola)
+holdout	block	pm-widget.taboola.com	news	www.storm.mg	2026-12-22	ad network (Taboola)
+holdout	block	sync.taboola.com	news	health.udn.com	2026-12-22	ad network (Taboola)
+holdout	block	sync-t1.taboola.com	news	health.udn.com	2026-12-22	ad network (Taboola)
+holdout	block	trc.taboola.com	news	health.udn.com +3	2026-12-22	ad network (Taboola)
+holdout	block	pixel.tapad.com	news	health.udn.com +1	2026-12-22	cross-site tracker (Tapad)
+holdout	block	api-sg.tingot.com	news	health.udn.com	2026-12-22	cross-site ID sync
+holdout	block	in.treasuredata.com	news	health.udn.com +1	2026-12-22	analytics or measurement (Treasure Data)
+holdout	block	v6.truvidplayer.com	news	www.cna.com.tw	2026-12-22	ad delivery or bidding
+holdout	block	go.trvdp.com	news	health.udn.com +1	2026-12-22	ad delivery or bidding
+holdout	block	s.trvdp.com	news	www.cna.com.tw	2026-12-22	ad delivery or bidding
+holdout	block	p.tvpixel.com	news	health.udn.com	2026-12-22	ad delivery or bidding
+holdout	block	astg.widerplanet.com	news	health.udn.com +2	2026-12-22	ad network (Wider Planet)
+holdout	block	connectid.analytics.yahoo.com	news	health.udn.com	2026-12-22	analytics or measurement (Yahoo Analytics)
+holdout	block	sp.analytics.yahoo.com	news	www.businesstoday.com.tw	2026-12-22	analytics or measurement (Yahoo Analytics)
+holdout	block	ups.analytics.yahoo.com	news	health.udn.com +1	2026-12-22	analytics or measurement (Yahoo Analytics)
+holdout	block	c2shb.ssp.yahoo.com	news	health.udn.com	2026-12-22	ad delivery or bidding
+holdout	block	ads.yieldmo.com	news	health.udn.com	2026-12-22	ad network (Yieldmo)
+holdout	block	mwzeom.zeotap.com	news	health.udn.com	2026-12-22	cross-site tracker (Zeotap)
+holdout	block	ep1.adtrafficquality.google	news	health.udn.com +8	2026-12-22	ad network (Google AdMob)
+holdout	block	ep2.adtrafficquality.google	news	health.udn.com +8	2026-12-22	ad network (Google AdMob)
+holdout	block	360playvid.info	news	news.ebc.net.tw	2026-12-22	ad delivery or bidding
+holdout	block	admd.ink	news	health.udn.com	2026-12-22	ad delivery or bidding
+holdout	block	dip.admd.ink	news	health.udn.com	2026-12-22	ad delivery or bidding
+holdout	block	sync.1rx.io	news	health.udn.com	2026-12-22	ad network (Unruly)
+holdout	block	cm-mx.advolve.io	news	health.udn.com	2026-12-22	tracking or ad measurement
+holdout	block	match.prod.bidr.io	news	health.udn.com +1	2026-12-22	ad network (Beeswax)
+holdout	block	api.dable.io	news	health.udn.com +5	2026-12-22	ad network (Dable)
+holdout	block	images.dable.io	news	health.udn.com +2	2026-12-22	ad network (Dable)
+holdout	block	static.dable.io	news	health.udn.com +5	2026-12-22	ad network (Dable)
+holdout	block	trace.mediago.io	news	health.udn.com	2026-12-22	cross-site ID sync
+holdout	block	cdp-cdn.tenmax.io	news	www.businesstoday.com.tw	2026-12-22	ad network (TenMax)
+holdout	block	dmp.tenmax.io	news	www.cna.com.tw	2026-12-22	ad network (TenMax)
+holdout	block	ssp.tenmax.io	news	www.cna.com.tw	2026-12-22	ad network (TenMax)
+holdout	block	b.logly.co.jp	news	www.businesstoday.com.tw	2026-12-22	ad network (Logly)
+holdout	block	l.logly.co.jp	news	www.businesstoday.com.tw	2026-12-22	ad network (Logly)
+holdout	block	sync.logly.co.jp	news	www.businesstoday.com.tw	2026-12-22	ad network (Logly)
+holdout	block	ialaddin.genieesspv.jp	news	health.udn.com	2026-12-22	ad network (Geniee)
+holdout	block	cs.gssprt.jp	news	health.udn.com +2	2026-12-22	ad network (Geniee)
+holdout	block	aw.dw.impact-ad.jp	news	www.businesstoday.com.tw	2026-12-22	ad network (Impact Ad)
+holdout	block	ssp.mman.kr	news	health.udn.com +2	2026-12-22	ad network (Mezzo)
+holdout	block	tag.adbro.me	news	www.bnext.com.tw	2026-12-22	ad delivery or bidding
+holdout	block	tr.line.me	news	www.businesstoday.com.tw	2026-12-22	analytics or measurement (LINE Analytics)
+holdout	block	csync.loopme.me	news	health.udn.com	2026-12-22	ad network (LoopMe)
+holdout	block	scripts.clarity.ms	news	www.bnext.com.tw	2026-12-22	analytics or measurement (Microsoft Clarity)
+holdout	block	u.clarity.ms	news	www.bnext.com.tw	2026-12-22	analytics or measurement (Microsoft Clarity)
+holdout	block	www.clarity.ms	news	www.bnext.com.tw	2026-12-22	analytics or measurement (Microsoft Clarity)
+holdout	block	s0.2mdn.net	news	health.udn.com +1	2026-12-22	ad network (Google AdMob)
+holdout	block	prebid.a-mo.net	news	health.udn.com	2026-12-22	ad network (AdaptMX)
+holdout	block	sync.a-mo.net	news	www.businesstoday.com.tw	2026-12-22	ad network (AdaptMX)
+holdout	block	js.accucdp.net	news	www.businesstoday.com.tw	2026-12-22	ad delivery or bidding
+holdout	block	poc.accucdp.net	news	www.businesstoday.com.tw	2026-12-22	tracking or ad measurement
+holdout	block	s.c.appier.net	news	health.udn.com	2026-12-22	ad network (Appier)
+holdout	block	bidberry.net	news	health.udn.com	2026-12-22	ad delivery or bidding
+holdout	block	x.bidswitch.net	news	health.udn.com	2026-12-22	ad network (BidSwitch)
+holdout	block	tenmax-static.cacafly.net	news	www.cna.com.tw	2026-12-22	ad delivery or bidding
+holdout	block	pxl.connexity.net	news	health.udn.com	2026-12-22	cross-site tracker (Connexity)
+holdout	block	static.criteo.net	news	health.udn.com +4	2026-12-22	ad network (Criteo)
+holdout	block	bcp.crwdcntrl.net	news	health.udn.com +4	2026-12-22	cross-site tracker (Lotame)
+holdout	block	sync.crwdcntrl.net	news	health.udn.com	2026-12-22	cross-site tracker (Lotame)
+holdout	block	tags.crwdcntrl.net	news	health.udn.com +4	2026-12-22	cross-site tracker (Lotame)
+holdout	block	analytics.ad.daum.net	news	health.udn.com +2	2026-12-22	ad network (Kakao / Daum Ads)
+holdout	block	dpm.demdex.net	news	www.bnext.com.tw	2026-12-22	cross-site tracker (Adobe Audience)
+holdout	block	ad.doubleclick.net	news	health.udn.com +3	2026-12-22	ad network (Google AdMob)
+holdout	block	15230196.fls.doubleclick.net	news	news.ebc.net.tw +1	2026-12-22	ad network (Google AdMob)
+holdout	block	cm.g.doubleclick.net	news	health.udn.com +8	2026-12-22	ad network (Google AdMob)
+holdout	block	googleads.g.doubleclick.net	news	news.ebc.net.tw +5	2026-12-22	ad network (Google AdMob)
+holdout	block	googleads4.g.doubleclick.net	news	health.udn.com	2026-12-22	ad network (Google AdMob)
+holdout	block	securepubads.g.doubleclick.net	news	health.udn.com +8	2026-12-22	ad network (Google AdMob)
+holdout	block	stats.g.doubleclick.net	news	health.udn.com +7	2026-12-22	ad network (Google AdMob)
+holdout	block	static.doubleclick.net	news	news.ebc.net.tw +1	2026-12-22	ad network (Google AdMob)
+holdout	block	rtd-tm.everesttech.net	news	health.udn.com	2026-12-22	cross-site tracker (Adobe Ads)
+holdout	block	ps.eyeota.net	news	health.udn.com	2026-12-22	cross-site tracker (Eyeota)
+holdout	block	user-sync.fwmrm.net	news	health.udn.com	2026-12-22	ad network (FreeWheel)
+holdout	block	t.ssp.hinet.net	news	news.ebc.net.tw +2	2026-12-22	ad network (HiNet SSP)
+holdout	block	audiencedata.im-apps.net	news	www.businesstoday.com.tw	2026-12-22	cross-site tracker (Intimate Merger)
+holdout	block	dmp.im-apps.net	news	health.udn.com +1	2026-12-22	cross-site tracker (Intimate Merger)
+holdout	block	sync.im-apps.net	news	www.businesstoday.com.tw	2026-12-22	cross-site tracker (Intimate Merger)
+holdout	block	cs.media.net	news	health.udn.com	2026-12-22	ad network (Media.net)
+holdout	block	u.openx.net	news	health.udn.com	2026-12-22	ad network (OpenX)
+holdout	block	udn-usd-d.openx.net	news	health.udn.com	2026-12-22	ad network (OpenX)
+holdout	block	us-u.openx.net	news	health.udn.com	2026-12-22	ad network (OpenX)
+holdout	block	oa.openxcdn.net	news	health.udn.com +3	2026-12-22	ad network (OpenX)
+holdout	block	api.pacplatform.net	news	news.ebc.net.tw +1	2026-12-22	ad network (Pacplatform)
+holdout	block	cdn.pacplatform.net	news	health.udn.com +3	2026-12-22	ad network (Pacplatform)
+holdout	block	core.pacplatform.net	news	www.ctwant.com	2026-12-22	ad network (Pacplatform)
+holdout	block	fei.pro-market.net	news	health.udn.com	2026-12-22	ad delivery or bidding
+holdout	block	s.ad.smaato.net	news	health.udn.com	2026-12-22	ad network (Smaato)
+holdout	block	sid.storygize.net	news	health.udn.com	2026-12-22	ad delivery or bidding
+holdout	block	direct.adsrvr.org	news	www.bnext.com.tw	2026-12-22	ad network (The Trade Desk)
+holdout	block	match.adsrvr.org	news	health.udn.com +2	2026-12-22	ad network (The Trade Desk)
+holdout	block	cdn.alchemyx.tech	news	health.udn.com	2026-12-22	ad delivery or bidding
+holdout	block	sync.ingage.tech	news	health.udn.com	2026-12-22	ad network (InGage)
+holdout	block	live.primis.tech	news	www.businesstoday.com.tw	2026-12-22	ad delivery or bidding
+holdout	block	auto-cdn.likr.com.tw	news	news.ebc.net.tw +1	2026-12-22	cross-site tracker (LikR)
+holdout	block	auto-load-balancer.likr.com.tw	news	news.ebc.net.tw +2	2026-12-22	cross-site tracker (LikR)
+holdout	block	pixel.onead.com.tw	news	news.ebc.net.tw	2026-12-22	ad network (OneAD)
+holdout	block	onead.onevision.com.tw	news	news.ebc.net.tw	2026-12-22	ad network (OneAD)
+holdout	block	adc.tamedia.com.tw	news	www.businesstoday.com.tw	2026-12-22	ad delivery or bidding
+holdout	block	agent.tamedia.com.tw	news	www.businesstoday.com.tw	2026-12-22	ad delivery or bidding
+holdout	block	adsv.omgrmn.tw	news	www.cnyes.com	2026-12-22	cross-site ID sync
+holdout	block	api.popin.tw	news	news.ebc.net.tw	2026-12-22	ad network (popIn)
+holdout	allow	embed.podcasts.apple.com	news	www.storm.mg	2026-12-22	page content
+holdout	allow	www.apple.com	news	www.storm.mg	2026-12-22	page content
+holdout	allow	cdnjs.cloudflare.com	news	news.ebc.net.tw +2	2026-12-22	site script or API
+holdout	allow	api.cnyes.com	news	www.cnyes.com	2026-12-22	site script or API
+holdout	allow	fund.api.cnyes.com	news	www.cnyes.com	2026-12-22	site script or API
+holdout	allow	ws.api.cnyes.com	news	www.cnyes.com	2026-12-22	site script or API
+holdout	allow	hao.cnyes.com	news	www.cnyes.com	2026-12-22	site script or API
+holdout	allow	login.cnyes.com	news	www.cnyes.com	2026-12-22	page content
+holdout	allow	news.cnyes.com	news	www.cnyes.com	2026-12-22	page content
+holdout	allow	www.cnyes.com	news	www.cnyes.com	2026-12-22	page content
+holdout	allow	api.ctwant.com	news	www.ctwant.com	2026-12-22	site script or API
+holdout	allow	static.ctwant.com	news	www.ctwant.com	2026-12-22	images
+holdout	allow	www.ctwant.com	news	www.ctwant.com	2026-12-22	page content
+holdout	allow	www.facebook.com	news	health.udn.com +5	2026-12-22	page content
+holdout	allow	www.google.com	news	health.udn.com +8	2026-12-22	page content
+holdout	allow	ajax.googleapis.com	news	www.storm.mg	2026-12-22	site script or API
+holdout	allow	fonts.googleapis.com	news	health.udn.com +5	2026-12-22	page content
+holdout	allow	storage.googleapis.com	news	news.ebc.net.tw +1	2026-12-22	site script or API
+holdout	allow	googlevideo.com	news	news.ebc.net.tw +1	2026-12-22	site script or API
+holdout	allow	fonts.gstatic.com	news	health.udn.com +5	2026-12-22	page content
+holdout	allow	www.gstatic.com	news	health.udn.com +4	2026-12-22	page content
+holdout	allow	www.instagram.com	news	www.ctwant.com	2026-12-22	site script or API
+holdout	allow	is1-ssl.mzstatic.com	news	www.storm.mg	2026-12-22	images
+holdout	allow	udn.com	news	health.udn.com	2026-12-22	page content
+holdout	allow	health.udn.com	news	health.udn.com	2026-12-22	page content
+holdout	allow	unpkg.com	news	www.cna.com.tw +2	2026-12-22	site script or API
+holdout	allow	world-assets.viverse.com	news	www.bnext.com.tw	2026-12-22	page content
+holdout	allow	www.viverse.com	news	www.bnext.com.tw	2026-12-22	page content
+holdout	allow	s.yimg.com	news	www.businesstoday.com.tw	2026-12-22	site script or API
+holdout	allow	img.youtube.com	news	news.ebc.net.tw +1	2026-12-22	images
+holdout	allow	www.youtube.com	news	news.ebc.net.tw +2	2026-12-22	page content
+holdout	allow	i.ytimg.com	news	news.ebc.net.tw +2	2026-12-22	images
+holdout	allow	i3.ytimg.com	news	www.bnext.com.tw	2026-12-22	images
+holdout	allow	i4.ytimg.com	news	www.bnext.com.tw	2026-12-22	images
+holdout	allow	cimg.cnyes.cool	news	www.cnyes.com	2026-12-22	images
+holdout	allow	sfiles.cnyes.cool	news	www.cnyes.com	2026-12-22	site script or API
+holdout	allow	open.firstory.fm	news	www.bnext.com.tw	2026-12-22	page content
+holdout	allow	image.firstory-cdn.me	news	www.bnext.com.tw	2026-12-22	images
+holdout	allow	api.line.me	line	today.line.me	2026-12-22	site script or API
+holdout	allow	today.line.me	line	today.line.me	2026-12-22	page content
+holdout	allow	events.storm.mg	news	www.storm.mg	2026-12-22	images
+holdout	allow	images.storm.mg	news	www.storm.mg	2026-12-22	page content
+holdout	allow	www.storm.mg	news	www.storm.mg	2026-12-22	page content
+holdout	allow	connect.facebook.net	news	health.udn.com +5	2026-12-22	site script or API
+holdout	allow	scontent-iad6-1.xx.fbcdn.net	news	health.udn.com	2026-12-22	images
+holdout	allow	static.xx.fbcdn.net	news	health.udn.com	2026-12-22	page content
+holdout	allow	prod.jinfm.net	news	health.udn.com	2026-12-22	images
+holdout	allow	cdn.jsdelivr.net	news	health.udn.com +2	2026-12-22	site script or API
+holdout	allow	liffsdk.line-scdn.net	line	today.line.me	2026-12-22	site script or API
+holdout	allow	static.line-scdn.net	line	today.line.me	2026-12-22	site script or API
+holdout	allow	today-obs.line-scdn.net	line	today.line.me	2026-12-22	images
+holdout	allow	www.bnext.com.tw	news	www.bnext.com.tw	2026-12-22	page content
+holdout	allow	cdn.bnextmedia.com.tw	news	www.bnext.com.tw	2026-12-22	page content
+holdout	allow	epapers.bnextmedia.com.tw	news	www.bnext.com.tw	2026-12-22	site script or API
+holdout	allow	pk.bnextmedia.com.tw	news	www.bnext.com.tw	2026-12-22	site script or API
+holdout	allow	www.businesstoday.com.tw	news	www.businesstoday.com.tw	2026-12-22	page content
+holdout	allow	imgcdn.cna.com.tw	news	www.cna.com.tw	2026-12-22	page content
+holdout	allow	www.cna.com.tw	news	www.cna.com.tw	2026-12-22	page content
+holdout	allow	p.udn.com.tw	news	health.udn.com	2026-12-22	site script or API
+holdout	allow	pgw.udn.com.tw	news	health.udn.com	2026-12-22	images
+holdout	allow	s.udn.com.tw	news	health.udn.com	2026-12-22	page content
+holdout	allow	image-cdn.learnin.tw	news	www.bnext.com.tw	2026-12-22	images
+holdout	allow	pk-img.learnin.tw	news	www.bnext.com.tw	2026-12-22	images
+holdout	allow	ent.ebc.net.tw	news	news.ebc.net.tw	2026-12-22	page content
+holdout	allow	img-star.ebc.net.tw	news	news.ebc.net.tw	2026-12-22	page content
+holdout	allow	news.ebc.net.tw	news	news.ebc.net.tw	2026-12-22	page content
+holdout	allow	img.news.ebc.net.tw	news	news.ebc.net.tw	2026-12-22	images
+holdout	undecided	track.instag.ai	news	news.ebc.net.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	mpc2-prod-29-is5qnl632q-uc.a.run.app	news	health.udn.com	2026-12-22	shared cloud or CDN name
+holdout	undecided	e1-0850197d5e074be58352ddc860645af6.ecs.us-east-1.on.aws	news	www.bnext.com.tw +1	2026-12-22	shared cloud or CDN name
+holdout	undecided	p0-b38350eb7d034b0fb67b0b36c767d56f.ecs.us-east-1.on.aws	news	www.storm.mg	2026-12-22	shared cloud or CDN name
+holdout	undecided	7s-d309b5b93ece4e188e0aa4e9c7906f0f.ecs.us-west-1.on.aws	news	www.businesstoday.com.tw	2026-12-22	shared cloud or CDN name
+holdout	undecided	new-storm-public-resource.s3.ap-northeast-1.amazonaws.com	news	www.storm.mg	2026-12-22	shared cloud or CDN name
+holdout	undecided	firehose.ap-southeast-1.amazonaws.com	news	news.ebc.net.tw +1	2026-12-22	shared cloud or CDN name
+holdout	undecided	daf.xp.apple.com	news	www.storm.mg	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	c.betrad.com	news	health.udn.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	c.evidon.com	news	health.udn.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	l.evidon.com	news	health.udn.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	beacon.fusioncdn.com	news	news.ebc.net.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	player.gliacloud.com	news	health.udn.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	news.google.com	news	www.cna.com.tw +1	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	play.google.com	news	www.cna.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	jnn-pa.googleapis.com	news	news.ebc.net.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	uts-front.line-apps.com	line	today.line.me	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	api.aigc.mlytics.com	news	news.ebc.net.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	beacon.mlytics.com	news	news.ebc.net.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	tags.mlytics.com	news	news.ebc.net.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	tags-assets.mlytics.com	news	news.ebc.net.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	objectstorage.ap-tokyo-1.oraclecloud.com	news	news.ebc.net.tw +1	2026-12-22	shared cloud or CDN name
+holdout	undecided	interactive.udn.com	news	health.udn.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	ph.viverse.com	news	www.bnext.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	iptoweather.vm5apis.com	news	www.cnyes.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	man.vm5apis.com	news	www.cnyes.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	pt.vm5apis.com	news	www.cnyes.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	pt0.vm5apis.com	news	www.cnyes.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	vawpro.vm5apis.com	news	www.cnyes.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	openfpcdn.io	news	www.bnext.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	nt.compass-fit.jp	news	www.businesstoday.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	gixel.gnetwork.me	news	health.udn.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	doqvf81n9htmm.cloudfront.net	news	www.businesstoday.com.tw	2026-12-22	shared cloud or CDN name
+holdout	undecided	e2elog.fetnet.net	news	www.cnyes.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	tag.flvcdn.net	news	www.businesstoday.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	d.line-scdn.net	news	www.businesstoday.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	api.svc.taiwanmedia.org	news	www.cnyes.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	maestro-ue1.tps.dv.tech	news	health.udn.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	adsv.svc.litv.tv	news	www.cnyes.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	player.svc.litv.tv	news	news.ebc.net.tw +1	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	pusti.svc.litv.tv	news	www.cnyes.com	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	dp-jupiter-rec.bnextmedia.com.tw	news	www.bnext.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	sn.bnextmedia.com.tw	news	www.bnext.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	sn-rec.bnextmedia.com.tw	news	www.bnext.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	matomo.businesstoday.com.tw	news	www.businesstoday.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	ssfpc.businesstoday.com.tw	news	www.businesstoday.com.tw	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	auto-load-balancer.likr.tw	news	news.ebc.net.tw +1	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	avivid.likr.tw	news	news.ebc.net.tw +2	2026-12-22	mixed or unclear use; hostname alone cannot settle it
+holdout	undecided	avividone.likr.tw	news	news.ebc.net.tw +1	2026-12-22	mixed or unclear use; hostname alone cannot settle it

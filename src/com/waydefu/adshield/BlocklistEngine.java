@@ -36,7 +36,7 @@ public final class BlocklistEngine {
     public static final String PROVIDER_UNKNOWN = "Unknown";
     public static final String SOURCE_BUILTIN = "builtin";
     public static final String SOURCE_MANUAL_UPDATE = "manual_update";
-    public static final String BUILTIN_VERSION = "2026.12.04-w1";
+    public static final String BUILTIN_VERSION = "2026.12.22-b1";
     public static final int MAX_RULE_COUNT = 5000;
 
     private static final String PREFS_NAME = "adshield_rules";
