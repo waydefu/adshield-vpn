@@ -23,7 +23,7 @@ Android 本機 **DNS-only VPN** 廣告與隱私防護 App，零第三方執行�
   - 原生 Android `Canvas` 統計頁（無第三方圖表庫）：廣告聯盟／供應商與分類雙環形圖、今日每小時／近 7 日／近 30 日趨勢、Top 10 排行、30 天有界本機原子摘要與點選篩選。
   - 「攔截成功」（規則執行成功率，首頁與統計頁第四格，正常應為 100%）：成功寫入本機 TUN 的規則攔截回應數 ÷ 應執行的規則攔截數（原始查詢粒度，無樣本顯示「—」）。只代表本機回應寫入成功，不是廣告攔截率；定義見 [STATS_MODEL.md](docs/STATS_MODEL.md#8-rule-block-execution-rate-w57)。
 - **完整日常控制與零遙測**
-  - 一鍵總開關、**快速設定磁貼**、**暫停 60 秒**、**三模式防護範圍（全機／多 App 排除／單 App）**、分類開關、可選 DoH 繞道網域防護、剪貼簿自訂黑白名單匯入／匯出。
+  - 一鍵總開關、**快速設定磁貼**、**暫停 60 秒**、**三模式防護範圍（全機／多 App 排除／單 App）**、分類開關、可選 DoH 繞道網域防護、自訂黑白名單匯入／匯出（剪貼簿或檔案，先預覽再套用，上限 5,000 個網域）。
   - 100% 本機執行，無第三方 SDK、無 CA 安裝、無 HTTPS MITM、無遙測上傳。詳見 [文件索引](docs/INDEX.md)。
 
 ---
@@ -86,6 +86,7 @@ export ANDROID_HOME=/path/to/android-sdk
 │   ├── AdShieldVpnService.java             # DNS-only VpnService 核心引擎
 │   ├── AdShieldTileService.java            # 系統快速設定磁貼
 │   ├── BlocklistEngine.java                # O(depth) 後綴匹配與黑白名單持久化
+│   ├── UserLists.java                      # 自訂黑白名單、匯入上限與預覽
 │   ├── RuleUpdateManager.java              # 手動 HTTPS 規則更新、校驗與回退
 │   ├── DnsPacket.java                      # IPv4/IPv6 UDP + RFC 1035 DNS 編解碼
 │   ├── DnsCache.java                       # 有界 DNS TTL 快取

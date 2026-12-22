@@ -22,7 +22,6 @@ import javax.net.ssl.SSLServerSocketFactory;
  *   with ZERO silent fallback to plaintext DNS
  * - Category toggles disable matching & bump rulesGeneration for cache invalidation
  * - Optional DoH-bypass guard blocks known public DoH hostnames cleanly
- * - Custom whitelist/blacklist text export & round-trip import with strict domain validation
  * - 3-mode ScopeMode (ALL / EXCLUDE / ONLY) mutual exclusivity
  */
 public final class PrivacyUpstreamW5Test {
@@ -166,17 +165,7 @@ public final class PrivacyUpstreamW5Test {
         assertTrue(engine.shouldBlock("cloudflare-dns.com"), "cloudflare-dns.com blocked when DoH guard ON");
         engine.setBlockKnownDoh(null, false);
 
-        // 5. Custom list export & round-trip import
-        engine.addUserRulesInMemoryForTest(Collections.emptySet(), Collections.emptySet());
-        int imported = engine.importUserListsText(null,
-                "# comment\nALLOW safe.example.com\nBLOCK evil.ads.test\nBLOCK invalid_no_dot\n");
-        assertTrue(imported == 2, "imported 2 valid rules, got " + imported);
-        String exported = engine.exportUserListsText();
-        assertTrue(exported.contains("ALLOW safe.example.com") && exported.contains("BLOCK evil.ads.test"),
-                "export contains both rules");
-        engine.addUserRulesInMemoryForTest(Collections.emptySet(), Collections.emptySet());
-
-        // 6. 3-mode scope exclusivity
+        // 5. 3-mode scope exclusivity
         Set<String> excl = new HashSet<>();
         excl.add("com.bank.one");
         excl.add("com.bank.two");

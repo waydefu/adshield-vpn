@@ -3,6 +3,7 @@ package com.waydefu.adshield;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipDescription;
 import android.content.ClipboardManager;
@@ -13,12 +14,14 @@ import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.LayerDrawable;
+import android.net.Uri;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.PersistableBundle;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.text.InputFilter;
 import android.text.InputType;
 import android.text.SpannableString;
 import android.text.Spanned;
@@ -38,12 +41,18 @@ import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.Callable;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * AMOLED dark-mode dashboard for AdShield local DNS ad-blocker (bottom tabs: core / analytics / settings).
@@ -53,6 +62,10 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
     public static final String EXTRA_AUTO_START = "auto_start";
     private static final int REQ_VPN = 1001;
     private static final int REQ_NOTIF = 1002;
+    private static final int REQ_IMPORT = 1003;
+    private static final int REQ_EXPORT = 1004;
+    /** Longer text would stall an EditText or overflow a clipboard transaction; a file has no such problem. */
+    private static final int MAX_CLIP_CHARS = 60_000;
 
     private enum LogFilter { ALL, BLOCKED, ALLOWED }
     private enum ActiveTab { HOME, STATS, SETTINGS }
@@ -252,6 +265,18 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
                 AdShieldVpnService.startService(this);
             } else {
                 Toast.makeText(this, "需要允許 VPN 權限才能攔截廣告\n" + AppCopy.TOAST_VPN_DENIED, Toast.LENGTH_LONG).show();
+            }
+        } else if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+            Uri uri = data.getData();
+            if (requestCode == REQ_IMPORT) {
+                planUserListImport(() -> {
+                    try (InputStream in = getContentResolver().openInputStream(uri)) {
+                        if (in == null) throw new IOException("無法開啟檔案");
+                        return UserLists.read(in);
+                    }
+                });
+            } else if (requestCode == REQ_EXPORT) {
+                writeUserLists(uri);
             }
         }
     }
@@ -965,7 +990,8 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         String ruleNotice = RuleUpdateManager.getStoreNotice();
         rulesCountSubtitle.setText(srcLabel + " " + snapRules.version + "（" + snapRules.size() + " 條）· 自訂黑 "
                 + engine.getUserBlacklistCount() + " · 白 " + engine.getUserWhitelistCount()
-                + (ruleNotice.isEmpty() ? "" : "\n" + ruleNotice));
+                + (ruleNotice.isEmpty() ? "" : "\n" + ruleNotice)
+                + (engine.getUserListsNotice().isEmpty() ? "" : "\n" + engine.getUserListsNotice()));
 
         String dohTag = engine.isBlockKnownDoh() ? " · 已擋 DoH 繞道" : "";
         privacySubtitle.setText(engine.getUpstreamMode().displayLabel + dohTag);
@@ -1328,16 +1354,28 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
                 .setItems(actions, (d, which) -> {
                     if (which == 0) {
                         if (currentlyBlocked) {
-                            engine.addToWhitelist(this, domain);
-                            Toast.makeText(this, "已加入白名單：" + domain + "\n" + AppCopy.TOAST_WHITELIST, Toast.LENGTH_LONG).show();
-                        } else {
-                            engine.addToBlacklist(this, domain);
+                            if (addUserRule(domain, false)) {
+                                Toast.makeText(this, "已加入白名單：" + domain + "\n" + AppCopy.TOAST_WHITELIST, Toast.LENGTH_LONG).show();
+                            }
+                        } else if (addUserRule(domain, true)) {
                             Toast.makeText(this, "已加入黑名單：" + domain, Toast.LENGTH_SHORT).show();
                         }
-                        refreshUi();
                     }
                 })
                 .show();
+    }
+
+    /** Adds the domain and refreshes, or says why it was refused. */
+    private boolean addUserRule(String domain, boolean block) {
+        BlocklistEngine.AddResult result = BlocklistEngine.getInstance().addUserRule(this, domain, block);
+        if (result == BlocklistEngine.AddResult.ADDED) {
+            refreshUi();
+            return true;
+        }
+        Toast.makeText(this, result == BlocklistEngine.AddResult.FULL
+                ? "自訂名單已達 " + UserLists.MAX_DOMAINS + " 個網域上限，請先移除不需要的項目"
+                : "請輸入有效的網域名稱", Toast.LENGTH_LONG).show();
+        return false;
     }
 
     private void showScopeDialog() {
@@ -1411,8 +1449,8 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
                 "上游 DNS 模式：" + engine.getUpstreamMode().displayLabel,
                 "規則分類開關（廣告／追蹤／分析／系統廣告）",
                 "阻擋常見 DoH 繞道網域：" + (engine.isBlockKnownDoh() ? "已開啟" : "已關閉"),
-                "匯出自訂黑白名單到剪貼簿",
-                "從文字匯入自訂黑白名單",
+                "匯出自訂黑白名單",
+                "匯入自訂黑白名單",
                 "匯出本機統計彙總摘要到剪貼簿（不含查詢明細）",
                 "使用聲明（防護邊界、隱私與限制）"
         };
@@ -1428,10 +1466,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
                                     ? "已開啟常見 DoH 繞道阻擋" : "已關閉 DoH 繞道阻擋", Toast.LENGTH_SHORT).show();
                             refreshUi();
                             break;
-                        case 3:
-                            copyToClipboard("AdShield Custom Rules", engine.exportUserListsText());
-                            Toast.makeText(this, "已複製自訂黑白名單到剪貼簿", Toast.LENGTH_SHORT).show();
-                            break;
+                        case 3: exportUserLists(); break;
                         case 4: promptImportUserLists(); break;
                         case 5: exportStatsSummaryToClipboard(); break;
                         case 6: showNoticeDialog(); break;
@@ -1512,6 +1547,45 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
                 .show();
     }
 
+    private void exportUserLists() {
+        String text = BlocklistEngine.getInstance().exportUserListsText();
+        AlertDialog.Builder b = new AlertDialog.Builder(this)
+                .setTitle("匯出自訂黑白名單")
+                .setMessage(text.length() > MAX_CLIP_CHARS ? "名單太長，不適合剪貼簿，請存成檔案。" : "存成檔案，或複製到剪貼簿。")
+                .setPositiveButton("存成檔案", (d, w) -> pickFile(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                        .putExtra(Intent.EXTRA_TITLE, "adshield-rules.txt"), REQ_EXPORT))
+                .setNegativeButton("取消", null);
+        if (text.length() <= MAX_CLIP_CHARS) {
+            b.setNeutralButton("複製到剪貼簿", (d, w) -> {
+                copyToClipboard("AdShield Custom Rules", text);
+                Toast.makeText(this, "已複製自訂黑白名單到剪貼簿", Toast.LENGTH_SHORT).show();
+            });
+        }
+        b.show();
+    }
+
+    private void pickFile(Intent intent, int request) {
+        try {
+            startActivityForResult(intent.addCategory(Intent.CATEGORY_OPENABLE)
+                    .setType(request == REQ_EXPORT ? "text/plain" : "*/*"), request);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "找不到系統檔案選擇器", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void writeUserLists(Uri uri) {
+        new Thread(() -> {
+            String msg = "已匯出自訂黑白名單";
+            try (OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                if (out == null) throw new IOException("無法開啟檔案");
+                out.write(BlocklistEngine.getInstance().exportUserListsText().getBytes(StandardCharsets.UTF_8));
+            } catch (Exception e) {
+                msg = "匯出失敗，檔案可能不完整：" + e.getMessage();
+            }
+            showRuleStoreResult(msg);
+        }, "AdShield-ListExport").start();
+    }
+
     private void promptImportUserLists() {
         EditText input = new EditText(this);
         input.setHint("每行格式：ALLOW example.com 或 BLOCK ads.example.com");
@@ -1519,18 +1593,99 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         input.setHintTextColor(UiPalette.TEXT_MUTED);
         input.setSingleLine(false);
         input.setMinLines(4);
+        input.setMaxLines(10);
         input.setPadding(dp(20), dp(14), dp(20), dp(14));
+        // Refuses the whole paste: cutting it short would silently import part of a list
+        input.setFilters(new InputFilter[]{(source, start, end, dest, dstart, dend) -> {
+            if (dest.length() - (dend - dstart) + (end - start) <= MAX_CLIP_CHARS) return null;
+            Toast.makeText(this, "內容太長，沒有貼上。請改用「選擇檔案」", Toast.LENGTH_LONG).show();
+            return dest.subSequence(dstart, dend);
+        }});
 
         new AlertDialog.Builder(this)
                 .setTitle("匯入自訂黑白名單")
                 .setView(input)
-                .setPositiveButton("匯入", (d, w) -> {
-                    int n = BlocklistEngine.getInstance().importUserListsText(this, input.getText().toString());
-                    Toast.makeText(this, "已匯入 " + n + " 條有效規則", Toast.LENGTH_SHORT).show();
-                    refreshUi();
+                .setPositiveButton("檢查內容", (d, w) -> {
+                    String text = input.getText().toString();
+                    planUserListImport(() -> text);
                 })
+                .setNeutralButton("選擇檔案", (d, w) -> pickFile(new Intent(Intent.ACTION_OPEN_DOCUMENT), REQ_IMPORT))
                 .setNegativeButton("取消", null)
                 .show();
+    }
+
+    /** Reads and checks an import in the background, then asks. Nothing has changed when it is cancelled. */
+    private void planUserListImport(Callable<String> source) {
+        AtomicBoolean cancelled = new AtomicBoolean();
+        AlertDialog loading = new AlertDialog.Builder(this)
+                .setTitle("匯入自訂黑白名單")
+                .setMessage("正在檢查內容…")
+                .setNegativeButton("取消", (d, w) -> cancelled.set(true))
+                .setOnCancelListener(d -> cancelled.set(true))
+                .show();
+        new Thread(() -> {
+            UserLists.Plan plan = null;
+            String error = null;
+            try {
+                plan = BlocklistEngine.getInstance().planImport(source.call());
+            } catch (Exception e) {
+                error = "無法匯入（維持原名單）：" + e.getMessage();
+            }
+            UserLists.Plan result = plan;
+            String msg = error;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || cancelled.get()) return;
+                loading.dismiss();
+                if (result == null) Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+                else confirmUserListImport(result);
+            });
+        }, "AdShield-ListCheck").start();
+    }
+
+    private void confirmUserListImport(UserLists.Plan plan) {
+        StringBuilder m = new StringBuilder("新增 " + plan.added + " · 改方向 " + plan.switched
+                + " · 已存在 " + plan.unchanged + " · 重複行 " + plan.repeated + " · 無效行 " + plan.invalid);
+        if (!plan.conflicts.isEmpty()) {
+            m.append("\n\n同時寫了 ALLOW 與 BLOCK 的網域 ").append(plan.conflicts.size()).append(" 個，以最後一行為準：");
+            int shown = 0;
+            for (String domain : plan.conflicts) {
+                if (++shown > 3) break;
+                m.append("\n").append(domain).append(" → ")
+                        .append(plan.replacement.blocked.contains(domain) ? "BLOCK" : "ALLOW");
+            }
+        }
+        if (plan.invalid > 0) m.append("\n\n無效行會略過：\n").append(TextUtils.join("\n", plan.invalidSamples));
+        boolean canMerge = plan.mergeChanges() && plan.base.mayBecome(plan.merged);
+        boolean canReplace = plan.replacement.size() > 0 && plan.dropped() > 0 && plan.base.mayBecome(plan.replacement);
+        if (canMerge) m.append("\n\n合併後共 ").append(plan.merged.size()).append(" 條。");
+        else if (plan.mergeChanges()) {
+            m.append("\n\n合併後會有 ").append(plan.merged.size()).append(" 條，超過 ")
+                    .append(UserLists.MAX_DOMAINS).append(" 個網域上限，不能合併。");
+        } else m.append("\n\n沒有可合併的變更。");
+        if (canReplace) {
+            m.append("\n取代：只保留這份內容的 ").append(plan.replacement.size()).append(" 條，移除現有 ")
+                    .append(plan.dropped()).append(" 條。");
+        }
+        AlertDialog.Builder b = new AlertDialog.Builder(this)
+                .setTitle("確認匯入")
+                .setMessage(m)
+                .setNegativeButton("取消", null);
+        if (canMerge) b.setPositiveButton("合併", (d, w) -> applyUserListImport(plan, false));
+        if (canReplace) b.setNeutralButton("取代全部", (d, w) -> applyUserListImport(plan, true));
+        b.show();
+    }
+
+    private void applyUserListImport(UserLists.Plan plan, boolean replace) {
+        new Thread(() -> {
+            String msg;
+            try {
+                BlocklistEngine.getInstance().applyImport(this, plan, replace);
+                msg = "已匯入，自訂名單共 " + (replace ? plan.replacement : plan.merged).size() + " 條";
+            } catch (Exception e) {
+                msg = "匯入失敗（維持原名單）：" + e.getMessage();
+            }
+            showRuleStoreResult(msg);
+        }, "AdShield-ListImport").start();
     }
 
     private void exportStatsSummaryToClipboard() {
@@ -1902,17 +2057,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
                 .setTitle(isBlacklist ? "新增自訂黑名單" : "新增自訂白名單")
                 .setView(input)
                 .setPositiveButton("新增", (d, w) -> {
-                    String dom = BlocklistEngine.normalizeDomain(input.getText().toString());
-                    if (dom.isEmpty() || !dom.contains(".")) {
-                        Toast.makeText(this, "請輸入有效的網域名稱", Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-                    if (isBlacklist) {
-                        BlocklistEngine.getInstance().addToBlacklist(this, dom);
-                    } else {
-                        BlocklistEngine.getInstance().addToWhitelist(this, dom);
-                    }
-                    refreshUi();
+                    addUserRule(input.getText().toString(), isBlacklist);
                 })
                 .setNegativeButton("取消", null)
                 .show();
