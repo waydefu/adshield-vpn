@@ -29,7 +29,7 @@
 - `../../shader/core3d.frag`：唯一的著色器。SDF 光線步進，一次畫完，沒有貼圖、FBO 或後製。輸出帶透明度，能疊在 App 背景上。移動時每像素 1 個取樣，靜止的最後一幀 4 個。
 - `../../shader/minify.sed`：打包前移除註解、縮排與多餘空白。
 - `../../src/com/waydefu/adshield/Core3dMotion.java`：純 Java 彈簧模型。切換狀態只改目標值，所以任何時刻打斷都連續，停下後不再變動。
-- `../../src/com/waydefu/adshield/Core3dView.java`：`TextureView` 加專用 GL 執行緒。系統太快確認時，畫面至少停在「啟動中」0.7 秒才轉綠；文字不延後。穩定後不排任何一幀；離開畫面就銷毀 GL context。
+- `../../src/com/waydefu/adshield/Core3dView.java`：`TextureView` 加專用 GL 執行緒。首頁寬 300 dp，小螢幕與橫向縮到最小 180 dp。系統太快確認時，畫面至少停在「啟動中」0.7 秒才轉綠；文字不延後。穩定後不排任何一幀；離開畫面就銷毀 GL context。
 - `app/`：獨立試裝 App（`com.waydefu.adshield.core3d`，無權限），顯示幀間隔統計，可對照靜態版。
 - `web/`：同一份著色器的瀏覽器版。`motion.js` 由 `test/parity.mjs` 與 Java 版逐幀比對。
 

@@ -34,7 +34,8 @@ public final class CoreStaticView extends View {
     private final RectF oval = new RectF();
     private final Path hex = new Path();
     private final Path glyph = new Path();
-    private final float d;
+    /** One 180th of the side, so every stroke scales with the view. */
+    private float d;
     private State state = State.OFF;
 
     private Shader glow, well, wellShade, wellLight, innerGlow, ringLit, ringIdle, gemBody, spec, gemEdge;
@@ -42,7 +43,6 @@ public final class CoreStaticView extends View {
 
     public CoreStaticView(Context context) {
         super(context);
-        d = getResources().getDisplayMetrics().density;
         setClickable(true);
         setFocusable(true);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
@@ -70,9 +70,12 @@ public final class CoreStaticView extends View {
 
     @Override
     protected void onMeasure(int w, int h) {
-        int side = Math.round(180f * d);
-        setMeasuredDimension(side, side);
+        int side = Math.round(180f * getResources().getDisplayMetrics().density);
+        setMeasuredDimension(resolveSize(side, w), resolveSize(side, h));
     }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int oldW, int oldH) { d = w / 180f; }
 
     /** -1..1: how squarely a surface facing {@code deg} (screen coords) faces the top-left light. */
     private static float facing(double deg) {

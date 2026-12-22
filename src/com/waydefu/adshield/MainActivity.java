@@ -363,9 +363,13 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         hero.setPadding(0, dp(4), 0, dp(12));
         homeSection.addView(hero, lpMatchWrap(0, 0, 0, dp(10)));
 
+        // The hero of the first screen: the live log starts near the bottom edge. Smaller on short or narrow screens.
+        android.content.res.Configuration screen = getResources().getConfiguration();
+        int coreSide = dp(Math.max(180, Math.min(300,
+                Math.min(screen.screenWidthDp - 40, Math.round(screen.screenHeightDp * 0.36f)))));
         core = new Core3dView(this);
         core.setOnClickListener(v -> toggleVpn());
-        LinearLayout.LayoutParams coreLp = new LinearLayout.LayoutParams(dp(180), dp(180));
+        LinearLayout.LayoutParams coreLp = new LinearLayout.LayoutParams(coreSide, coreSide);
         coreLp.gravity = Gravity.CENTER_HORIZONTAL;
         hero.addView(core, coreLp);
 
@@ -943,7 +947,7 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
             } else {
                 heroSubline.setText("目前設定：全機 DNS 查詢過濾");
             }
-            pauseActionBtn.setVisibility(View.GONE);
+            pauseActionBtn.setVisibility(View.INVISIBLE); // keeps its place, so turning on does not move the page
         } else if (paused) {
             long rem = store.getPauseRemainingSeconds();
             statusPill.setText("● 暫停放行");

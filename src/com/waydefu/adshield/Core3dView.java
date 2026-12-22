@@ -13,7 +13,6 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.SystemClock;
 import android.view.Choreographer;
-import android.view.Gravity;
 import android.view.TextureView;
 import android.widget.FrameLayout;
 
@@ -61,7 +60,7 @@ class Core3dView extends FrameLayout implements TextureView.SurfaceTextureListen
         fallback.setClickable(false);
         fallback.setFocusable(false);
         fallback.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        addView(fallback, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        addView(fallback, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
         texture = new TextureView(context);
         texture.setOpaque(false);
         texture.setAlpha(0f);
