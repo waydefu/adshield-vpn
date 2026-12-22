@@ -31,7 +31,7 @@ AdShield is an ultra-lightweight, low-battery, rootless Android local DNS ad & p
 
 ## Preserved Existing Capabilities
 
-- System-wide DNS filtering, per-app exclusions, and single-app targeting (`addAllowedApplication` / `addDisallowedApplication`). A missing single-app target stops startup.
+- System-wide DNS filtering, per-app exclusions, and single-app targeting (`addAllowedApplication` / `addDisallowedApplication`). A missing single-app target stops startup. The target must be an app with a launcher icon: the manifest declares visibility for those only (`<queries>`, no permission).
 - Quick Settings Tile (`AdShieldTileService`) synced with service state.
 - Temporary 60-second pause with countdown and automatic resume.
 - Persistent user whitelist (highest priority) and custom blacklist. Both lists are one immutable value (`UserLists`), so a lookup sees the old lists or the new ones, never a mix. Together they hold at most 5,000 domains; an import is limited to 512 KiB, 20,000 lines and 1,000 characters per line, and going over a limit changes nothing. An import is checked in the background and previewed before it is merged or replaces the lists. If the same text allows and blocks a domain, the last line wins; an imported line also wins over the current lists. A larger list from an older version stays fully in force but cannot grow; it can be exported, trimmed and imported with "replace".
