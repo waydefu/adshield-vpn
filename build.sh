@@ -170,6 +170,7 @@ javac -source 11 -target 11 \
     "$ROOT_DIR/test/DnsPacketTest.java" \
     "$ROOT_DIR/test/DnsCoreW4Test.java" \
     "$ROOT_DIR/test/BlocklistTest.java" \
+    "$ROOT_DIR/test/RuleStoreTest.java" \
     "$ROOT_DIR/test/StatsStoreTest.java" \
     "$ROOT_DIR/test/StatsChartTest.java" \
     "$ROOT_DIR/test/UiPaletteTest.java" \
@@ -182,6 +183,7 @@ javac -source 11 -target 11 \
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" DnsPacketTest
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" DnsCoreW4Test
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" BlocklistTest "$ROOT_DIR/res/raw/blocklist.txt"
+java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" com.waydefu.adshield.RuleStoreTest
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes:$ANDROID_JAR" StatsStoreTest
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" com.waydefu.adshield.StatsChartTest
 java -cp "$BUILD_DIR/test_classes:$BUILD_DIR/classes" com.waydefu.adshield.UiPaletteTest

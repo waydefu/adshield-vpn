@@ -213,8 +213,8 @@ public final class BlocklistTest {
             BlocklistEngine.RuleSnapshot reloaded = RuleUpdateManager.loadPersistedSnapshotOrNull(tmpDir);
             assertTrue(reloaded != null && "2026.12.04-v2".equals(reloaded.version), "v2 persisted across restart");
 
-            // Corrupt active_rules.txt => boot loader falls back cleanly to previous (v1)
-            try (FileOutputStream fos = new FileOutputStream(new File(new File(tmpDir, "rules_store"), "active_rules.txt"))) {
+            // Corrupt active_snapshot.txt => boot loader falls back cleanly to previous (v1)
+            try (FileOutputStream fos = new FileOutputStream(new File(new File(tmpDir, "rules_store"), "active_snapshot.txt"))) {
                 fos.write("CORRUPTED!!!".getBytes(StandardCharsets.UTF_8));
             }
             BlocklistEngine.RuleSnapshot fallback = RuleUpdateManager.loadPersistedSnapshotOrNull(tmpDir);
