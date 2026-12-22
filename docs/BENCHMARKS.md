@@ -150,3 +150,17 @@ Existing `res/raw/blocklist.txt` contains **289** unique valid domains across 6 
 ## 5. Device Evidence Storage
 
 F8 Ultra real-device logs and paired measurements will be stored under `docs/evidence/` (never committing private user DNS histories, tokens, or pairing codes).
+
+### Memory target (2026-12-22)
+
+The owner changed the memory target from `<= 25 MB` to `<= 70 MB` in the background with no sustained growth over 72 hours. The earlier target had not been checked on a device. F8 Ultra, Android 17, `TOTAL PSS` in KiB, swap included:
+
+| Build and state | Readings |
+| :--- | :--- |
+| `2.0.0-rc12` source, test key, protection off, background | 33,094 / 29,959 |
+| `2.0.0-rc13` source, test key, protection off, background | 35,768 / 36,728 |
+| `2.0.0-rc13` release APK, protection on, background, about 35 minutes after start | 58,350 / 60,959 |
+
+- `2.0.0-rc12`, which has no 3D core, is already above 25 MB, so the 3D core is not the main cause. It adds about 5 MB in the background.
+- About 35,000 KiB of the 60,959 KiB reading is swap. Why the release app reads higher than the side-by-side builds is not yet known; protection, uptime and swap all differ.
+- These readings set the target. They are not an acceptance result: growth over 72 hours is not yet measured.
