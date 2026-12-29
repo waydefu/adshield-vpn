@@ -163,4 +163,27 @@ The owner changed the memory target from `<= 25 MB` to `<= 70 MB` in the backgro
 
 - `2.0.0-rc12`, which has no 3D core, is already above 25 MB, so the 3D core is not the main cause. It adds about 5 MB in the background.
 - About 35,000 KiB of the 60,959 KiB reading is swap. Why the release app reads higher than the side-by-side builds is not yet known; protection, uptime and swap all differ.
-- These readings set the target. They are not an acceptance result: growth over 72 hours is not yet measured.
+- These readings set the target. They are not an acceptance result.
+
+### rc13 after 158 hours, and the log-row fix (2026-12-29)
+
+`2.0.0-rc13` release APK, F8 Ultra, protection on since 2026-12-22 22:54, same process throughout, in the background:
+
+| State | Native `Heap Alloc` (KiB) | `TOTAL PSS` (KiB) |
+| :--- | :--- | :--- |
+| Settlement reading, five in a row | 44,453–44,467 | 76,635–81,378 |
+| Activity recreated, analysis tab not opened | 30,267–30,270 | 62,387–63,591 |
+
+- rc13 fails the 70 MB target. The analysis tab builds up to 150 log rows, and they stayed in memory after the user left the tab or the app. The amount is bounded, so this is not an unbounded leak.
+- Ruled out by measurement: 10 rebuilds of the 3D core, and 120 DoT reconnects plus 200 queries in a separate process.
+
+The fix keeps log rows only while their tab is on screen. Same phone, one test app that can run either behaviour, 150 synthetic entries, protection off. Each value is the lowest of seven readings:
+
+| State | Before: `Heap Alloc` / PSS | After: `Heap Alloc` / PSS |
+| :--- | :--- | :--- |
+| Home only | 22,388 / 46,428 | 18,549 / 43,708 |
+| After opening the analysis tab | 37,410 / 65,857 | 22,051 / 51,547 |
+| Then back to the home tab | 37,421 / 69,398 | 22,061 / 52,368 |
+
+- Read several times and take the lowest: the first reading after leaving the app includes up to 16 MB that has not been collected yet.
+- This is not an acceptance result. The release candidate with the fix still needs its own 72-hour run.
