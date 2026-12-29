@@ -142,6 +142,9 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
 
     private boolean suppressSwitchCallback = false;
 
+    /** Between onStart and onStop. Log rows exist only then: 150 of them hold about 15 MB of native memory. */
+    private boolean started;
+
     // Live-log freeze: do not rebuild rows while the finger is down or just lifted.
     private boolean logTouchActive;
     private long logFreezeUntilMs;
@@ -200,8 +203,9 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
     @Override
     protected void onStart() {
         super.onStart();
+        started = true;
         VpnStateStore.getInstance().addListener(this);
-        refreshUi();
+        refreshUi(true); // onStop dropped the rows, so the touch freeze must not delay them
     }
 
     @Override
@@ -210,6 +214,9 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         VpnStateStore.getInstance().flushHistoryAsync();
         if (scroll != null) scroll.removeCallbacks(unfreezeLogs);
         logTouchActive = false;
+        started = false;
+        logContainer.removeAllViews();
+        statsLogContainer.removeAllViews();
         super.onStop();
     }
 
@@ -1027,6 +1034,9 @@ public final class MainActivity extends Activity implements VpnStateStore.Listen
         boolean defer = !force
                 && LogRenderGate.shouldDefer(logTouchActive, SystemClock.uptimeMillis(), logFreezeUntilMs);
         logRefreshPending = defer;
+        if (activeTab != ActiveTab.HOME) logContainer.removeAllViews();
+        if (activeTab != ActiveTab.STATS) statsLogContainer.removeAllViews();
+        if (!started) return; // onStart renders them
         if (activeTab == ActiveTab.HOME) {
             if (!defer) renderLogs(logContainer, emptyLogText, snap.recentQueries, 50, false);
         } else if (activeTab == ActiveTab.STATS) {
